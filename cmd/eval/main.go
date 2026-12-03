@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/yinxiangpingfan/eihelp/internal/app"
 	"github.com/yinxiangpingfan/eihelp/internal/chat"
 	"github.com/yinxiangpingfan/eihelp/internal/config"
@@ -32,6 +33,7 @@ func main() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
+	gin.SetMode(gin.ReleaseMode) // 评估不走 HTTP,不必打印 gin 的路由表
 	a, err := app.New(ctx, cfg)
 	if err != nil {
 		fmt.Println("装配失败:", err)

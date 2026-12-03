@@ -87,7 +87,20 @@ make eval     # 用 testdata/eval 下的标注样例给 Prompt 打分(真调模�
 ```
 
 - 可单测的代码走 TDD:`internal/{config,api,session,prompt,llm,chat,aftersales,eval}`。
-- Prompt 产出不写单测,改跑评估集:`testdata/eval/extract_samples.json`(≥10 条售后描述,核对订单号与诉求类型)、`testdata/eval/chat_scenarios.json`(6 个客服场景的规则检查 + 原文目检)。
+- Prompt 产出不写单测,改跑评估集:`testdata/eval/extract_samples.json`(12 条售后描述,核对订单号与诉求类型)、`testdata/eval/chat_scenarios.json`(6 个客服场景的规则检查 + 原文目检)。
+
+### 最近一次结果(2026-12-04,DeepSeek `deepseek-flash` @ api.deepseek.com,思考模式默认开)
+
+| 检查 | 结果 |
+|---|---|
+| `go test ./... -race` | 9 个包全绿(假模型) |
+| `make eval` | **通过 18/18**(提取 12/12,对话场景 6/6),耗时 25s |
+| `make accept` | **三条全部通过**:流式 378 帧 + `[DONE]` + 响应头 session_id;第二轮复述订单号 `20261203123456`;提取 `{"order_id":"20261203123456","request_type":"退款","expected_solution":"蓝牙耳机到货后一只没有声音,要求退款"}` |
+
+### 第一时间看到的现象
+
+- DeepSeek V4 默认思考模式:同一轮里先来 100 多帧 `reasoning_content`,再来正文帧;思考 token 计入 `max_tokens`,`MAX_TOKENS=1024` 对客服回复够用,若换成更长回答的场景可以调大或用 `LLM_EXTRA_JSON={"thinking":{"type":"disabled"}}` 关掉。
+- 订单号这类长数字会被切成多帧(如 `**20261203` + `123456**`),验收脚本必须拼完正文再核对,不能对着原始帧 grep。
 
 ## 目录
 
