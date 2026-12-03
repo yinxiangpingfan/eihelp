@@ -11,7 +11,7 @@ import (
 )
 
 func TestWriteError_ShapeAndStatus(t *testing.T) {
-	r := newTestRouter()
+	r := newTestRouter(t)
 	r.GET("/boom", func(c *gin.Context) {
 		writeError(c, http.StatusBadGateway, "upstream_error", "upstream_unavailable", "上游模型暂时不可用,请稍后重试")
 	})
@@ -26,7 +26,7 @@ func TestWriteError_ShapeAndStatus(t *testing.T) {
 }
 
 func TestWriteError_OmitsEmptyCode(t *testing.T) {
-	r := newTestRouter()
+	r := newTestRouter(t)
 	r.GET("/bad", func(c *gin.Context) {
 		writeError(c, http.StatusBadRequest, "invalid_request_error", "", "message 不能为空")
 	})

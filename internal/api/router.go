@@ -9,11 +9,12 @@ import (
 )
 
 // NewRouter 返回装配好路由的 gin 引擎。
-func NewRouter() *gin.Engine {
+func NewRouter(chatHandler *ChatHandler) *gin.Engine {
 	r := gin.New()
 	r.Use(gin.Recovery())
 	r.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
+	r.POST("/api/chat", chatHandler.Handle)
 	return r
 }

@@ -7,15 +7,16 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/yinxiangpingfan/eihelp/internal/testutil/fakemodel"
 )
 
-func newTestRouter() *gin.Engine {
-	gin.SetMode(gin.TestMode)
-	return NewRouter()
+func newTestRouter(t *testing.T) *gin.Engine {
+	t.Helper()
+	return newChatRouter(t, fakemodel.New())
 }
 
 func TestHealthz(t *testing.T) {
-	r := newTestRouter()
+	r := newTestRouter(t)
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 	if rec.Code != http.StatusOK {
