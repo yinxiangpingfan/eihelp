@@ -1,7 +1,7 @@
 ---
 id: eihelp-goal
 type: goal-and-requirements
-status: draft
+status: active
 title: EiHelp 电商智能客服系统 — 目标与需求
 tags: [eihelp, customer-service, ch01]
 ---
