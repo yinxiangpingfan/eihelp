@@ -23,10 +23,15 @@ type Chunk struct {
 }
 
 type Model struct {
-	mu       sync.Mutex
-	scripts  [][]Chunk           // 每次 Stream 消费一个脚本
-	contents []string            // 每次 Generate 消费一条
-	inputs   [][]*schema.Message // 每次调用收到的消息(含 system)
+	mu        sync.Mutex
+	scripts   [][]Chunk           // 每次 Stream 消费一个脚本
+	generates []generateScript    // 每次 Generate 消费一条
+	inputs    [][]*schema.Message // 每次调用收到的消息(含 system)
+}
+
+type generateScript struct {
+	content string
+	err     error
 }
 
 func New() *Model { return &Model{} }
@@ -39,9 +44,17 @@ func (m *Model) AddStreamScript(chunks ...Chunk) *Model {
 }
 
 func (m *Model) AddGenerateContent(content string) *Model {
+	return m.AddGenerate(generateScript{content: content})
+}
+
+func (m *Model) AddGenerateError(err error) *Model {
+	return m.AddGenerate(generateScript{err: err})
+}
+
+func (m *Model) AddGenerate(gs generateScript) *Model {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.contents = append(m.contents, content)
+	m.generates = append(m.generates, gs)
 	return m
 }
 
@@ -107,10 +120,13 @@ func (m *Model) Generate(ctx context.Context, input []*schema.Message, opts ...m
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.inputs = append(m.inputs, input)
-	if len(m.contents) == 0 {
+	if len(m.generates) == 0 {
 		return nil, errors.New("fakemodel: 没有 Generate 脚本了")
 	}
-	c := m.contents[0]
-	m.contents = m.contents[1:]
-	return &schema.Message{Role: schema.Assistant, Content: c}, nil
+	gs := m.generates[0]
+	m.generates = m.generates[1:]
+	if gs.err != nil {
+		return nil, gs.err
+	}
+	return &schema.Message{Role: schema.Assistant, Content: gs.content}, nil
 }

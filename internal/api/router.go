@@ -8,13 +8,18 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// NewRouter 返回装配好路由的 gin 引擎。
-func NewRouter(chatHandler *ChatHandler) *gin.Engine {
+// NewRouter 返回装配好路由的 gin 引擎;传 nil 的 handler 不会注册对应路由。
+func NewRouter(chatHandler *ChatHandler, extractHandler *ExtractHandler) *gin.Engine {
 	r := gin.New()
 	r.Use(gin.Recovery())
 	r.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
-	r.POST("/api/chat", chatHandler.Handle)
+	if chatHandler != nil {
+		r.POST("/api/chat", chatHandler.Handle)
+	}
+	if extractHandler != nil {
+		r.POST("/api/extract", extractHandler.Handle)
+	}
 	return r
 }

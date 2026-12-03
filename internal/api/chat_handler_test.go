@@ -26,7 +26,7 @@ func newChatRouter(t *testing.T, fm *fakemodel.Model) *gin.Engine {
 	store := session.NewStore(100, time.Hour)
 	svc := chat.New(fm, tpl, store, chat.Options{ShopName: "喵喵优选", AgentName: "小喵", TokenBudget: 2000})
 	gin.SetMode(gin.TestMode)
-	return NewRouter(NewChatHandler(svc, "deepseek-chat"))
+	return NewRouter(NewChatHandler(svc, "deepseek-chat"), nil)
 }
 
 func postChat(r *gin.Engine, body string) *flushRecorder {
