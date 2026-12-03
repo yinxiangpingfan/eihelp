@@ -1,0 +1,62 @@
+[
+  {
+    "text": "我上周买的蓝牙耳机,订单号 20261203123456,到货就一只没声音,我要退款",
+    "expected": {"order_id": "20261203123456", "request_type": "退款", "expected_solution_contains_any": ["退款"]},
+    "note": "标准退款,订单号明确"
+  },
+  {
+    "text": "羽绒服买错尺码了,想换成 L 码,单号 20261203588888,能操作吗",
+    "expected": {"order_id": "20261203588888", "request_type": "换货", "expected_solution_contains_any": ["换"]},
+    "note": "换货;'L 码'不是订单号"
+  },
+  {
+    "text": "咖啡机用了三天就不出水了,帮我修一下,订单号忘了回头补",
+    "expected": {"order_id": null, "request_type": "维修", "expected_solution_contains_any": ["修"]},
+    "note": "维修;订单号缺失必须是 null,不能编"
+  },
+  {
+    "text": "你们快递员太差了,把箱子扔门口就走,我要投诉他",
+    "expected": {"order_id": null, "request_type": "投诉", "expected_solution_contains_any": ["投诉"]},
+    "note": "投诉,无订单号"
+  },
+  {
+    "text": "东西收到了,就是想问问后续保养要注意啥",
+    "expected": {"order_id": null, "request_type": "其他", "expected_solution_contains_any": ["保养", "说明", "告知", "介绍"]},
+    "note": "咨询类,枚举里没有就选其他"
+  },
+  {
+    "text": "买的台灯不想要了,没拆封,能退钱吗?订单 20261128000111",
+    "expected": {"order_id": "20261128000111", "request_type": "退款", "expected_solution_contains_any": ["退"]},
+    "note": "口语化的退款"
+  },
+  {
+    "text": "手机壳颜色和图片不一样,要求换货,订单号:20261128777777,麻烦了",
+    "expected": {"order_id": "20261128777777", "request_type": "换货", "expected_solution_contains_any": ["换"]},
+    "note": "订单号带冒号"
+  },
+  {
+    "text": "电饭煲按钮失灵,订单号 20261115999999,要维修或者换个新的",
+    "expected": {"order_id": "20261115999999", "request_type": "维修", "expected_solution_contains_any": ["修", "换"]},
+    "note": "两个诉求并列,以第一个为主"
+  },
+  {
+    "text": "客服态度太差了,等了三天没人理,我要投诉,订单 20261110000022",
+    "expected": {"order_id": "20261110000022", "request_type": "投诉", "expected_solution_contains_any": ["投诉"]},
+    "note": "投诉,有订单号"
+  },
+  {
+    "text": "我买的两件东西,主要是不想要了要退款,另一件换货的事后面再说,订单 20261105333333,你们看着办",
+    "expected": {"order_id": "20261105333333", "request_type": "退款", "expected_solution_contains_any": ["退"]},
+    "note": "多诉求但明确了主诉求"
+  },
+  {
+    "text": "下单地址填错了,能改一下吗?订单号 20261101444444",
+    "expected": {"order_id": "20261101444444", "request_type": "其他", "expected_solution_contains_any": ["地址", "修改", "改"]},
+    "note": "修改收货信息不在枚举里,应为其他"
+  },
+  {
+    "text": "买了 3 件,退 1 件,剩下的不想要了也退,单号 20261031555555,尺码不合适",
+    "expected": {"order_id": "20261031555555", "request_type": "退款", "expected_solution_contains_any": ["退"]},
+    "note": "'3 件''1 件'是数量不是订单号"
+  }
+]
