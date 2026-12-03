@@ -12,13 +12,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/yinxiangpingfan/eihelp/internal/aftersales"
-	"github.com/yinxiangpingfan/eihelp/internal/api"
-	"github.com/yinxiangpingfan/eihelp/internal/chat"
+	"github.com/yinxiangpingfan/eihelp/internal/app"
 	"github.com/yinxiangpingfan/eihelp/internal/config"
-	"github.com/yinxiangpingfan/eihelp/internal/llm"
-	"github.com/yinxiangpingfan/eihelp/internal/prompt"
-	"github.com/yinxiangpingfan/eihelp/internal/session"
 )
 
 func main() {
@@ -33,8 +28,7 @@ func main() {
 		logger.Error("配置加载失败", "err", err)
 		os.Exit(1)
 	}
-
-	router, err := buildRouter(context.Background(), cfg)
+	a, err := app.New(context.Background(), cfg)
 	if err != nil {
 		logger.Error("装配服务失败", "err", err)
 		os.Exit(1)
@@ -42,7 +36,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           router,
+		Handler:           a.Router,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {
@@ -63,29 +57,4 @@ func main() {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		logger.Error("关闭 HTTP 服务失败", "err", err)
 	}
-}
-
-// buildRouter 按依赖方向装配:config → llm / prompt / session → chat / aftersales → api。
-func buildRouter(ctx context.Context, cfg *config.Config) (http.Handler, error) {
-	tpl, err := prompt.Load()
-	if err != nil {
-		return nil, err
-	}
-	factory := llm.NewFactory(cfg)
-	chatModel, err := factory.Chat(ctx)
-	if err != nil {
-		return nil, err
-	}
-	extractModel, err := factory.Extract(ctx)
-	if err != nil {
-		return nil, err
-	}
-	store := session.NewStore(1000, 2*time.Hour)
-	chatSvc := chat.New(chatModel, tpl, store, chat.Options{
-		ShopName:    cfg.ShopName,
-		AgentName:   cfg.AgentName,
-		TokenBudget: cfg.HistoryTokenBudget,
-	})
-	extractSvc := aftersales.New(extractModel, tpl)
-	return api.NewRouter(api.NewChatHandler(chatSvc, cfg.Model), api.NewExtractHandler(extractSvc)), nil
 }

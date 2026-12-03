@@ -1,4 +1,4 @@
-.PHONY: run build test vet
+.PHONY: run build test vet eval accept
 
 # 启动服务(读 .env)
 run:
@@ -14,3 +14,11 @@ test:
 
 vet:
 	go vet ./...
+
+# 用标注样例给 Prompt 产出打分(真调模型,需要 .env 里有密钥;没有密钥会自动跳过)
+eval:
+	go run ./cmd/eval
+
+# 三条验收,对着正在运行的服务(先 make run)
+accept:
+	bash scripts/accept_chat.sh
