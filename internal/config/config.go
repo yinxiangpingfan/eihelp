@@ -35,6 +35,9 @@ const (
 	EnvShopName           = "SHOP_NAME"
 	EnvAgentName          = "AGENT_NAME"
 	EnvPort               = "PORT"
+	EnvMySQLDSN           = "MYSQL_DSN"
+	EnvToolTimeoutSeconds = "TOOL_TIMEOUT_SECONDS"
+	EnvToolMaxParallel    = "TOOL_MAX_PARALLEL"
 )
 
 // Config 是 ch01 运行所需的全部配置。APIKey 只在这里出现,日志里永远不打它。
@@ -51,6 +54,9 @@ type Config struct {
 	ShopName           string         // System Prompt 模板变量 {shop_name}
 	AgentName          string         // System Prompt 模板变量 {agent_name}
 	Port               string         // HTTP 监听端口
+	MySQLDSN           string         // ch02:conversations / messages / faq / tickets 所在库
+	ToolTimeout        time.Duration  // ch02:单个工具执行的超时
+	ToolMaxParallel    int            // ch02:单轮内并行执行的工具数上限
 }
 
 // Load 读取 envPath 指向的 .env(为空或不存在时跳过),再叠加进程环境变量,返回校验过的配置。
@@ -93,6 +99,9 @@ func Load(envPath string) (*Config, error) {
 	cfg.ShopName = envString(get, EnvShopName, "喵喵优选")
 	cfg.AgentName = envString(get, EnvAgentName, "小喵")
 	cfg.Port = envString(get, EnvPort, "8080")
+	cfg.MySQLDSN = envString(get, EnvMySQLDSN, "root:eihelp@tcp(127.0.0.1:3307)/eihelp?charset=utf8mb4&parseTime=True&loc=Local")
+	cfg.ToolTimeout = time.Duration(envInt(get, EnvToolTimeoutSeconds, 5, 1, 3600, &errs)) * time.Second
+	cfg.ToolMaxParallel = envInt(get, EnvToolMaxParallel, 3, 1, 16, &errs)
 
 	if len(errs) > 0 {
 		msgs := make([]string, len(errs))

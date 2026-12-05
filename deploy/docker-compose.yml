@@ -1,0 +1,26 @@
+# ch02 的 MySQL。宿主端口 3307:本机 3306 被原生 mysqld 占、3348 被别的项目占。
+#   make db-up    起容器并等健康检查
+#   make db-init  灌 sql/ch02-ddl.sql + sql/ch02-seed.sql(幂等,可重复)
+#   make db-down  停并删容器(数据卷保留;要清库加 docker volume rm eihelp_mysql)
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: eihelp-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: eihelp
+      MYSQL_DATABASE: eihelp
+    command: >
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "3307:3306"
+    volumes:
+      - eihelp_mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-peihelp"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  eihelp_mysql:

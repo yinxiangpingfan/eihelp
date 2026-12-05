@@ -13,6 +13,7 @@ var allKeys = []string{
 	"LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL", "LLM_EXTRA_JSON",
 	"LLM_TIMEOUT_SECONDS", "CHAT_TEMPERATURE", "EXTRACT_TEMPERATURE",
 	"MAX_TOKENS", "HISTORY_TOKEN_BUDGET", "SHOP_NAME", "AGENT_NAME", "PORT",
+	"MYSQL_DSN", "TOOL_TIMEOUT_SECONDS", "TOOL_MAX_PARALLEL",
 }
 
 // clearEnv 把所有相关变量置空(空串等价于未设置),避免开发机上的真实 .env / shell 变量串进测试。
@@ -63,6 +64,9 @@ func TestLoad_Defaults(t *testing.T) {
 		ShopName:           "喵喵优选",
 		AgentName:          "小喵",
 		Port:               "8080",
+		MySQLDSN:           "root:eihelp@tcp(127.0.0.1:3307)/eihelp?charset=utf8mb4&parseTime=True&loc=Local",
+		ToolTimeout:        5 * time.Second,
+		ToolMaxParallel:    3,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("defaults mismatch\n got: %+v\nwant: %+v", got, want)
@@ -126,6 +130,8 @@ func TestLoad_InvalidValues(t *testing.T) {
 		{"HISTORY_TOKEN_BUDGET", "-1", "HISTORY_TOKEN_BUDGET"},
 		{"LLM_EXTRA_JSON", `["not","an","object"]`, "LLM_EXTRA_JSON"},
 		{"LLM_EXTRA_JSON", `{broken`, "LLM_EXTRA_JSON"},
+		{"TOOL_TIMEOUT_SECONDS", "0", "TOOL_TIMEOUT_SECONDS"},
+		{"TOOL_MAX_PARALLEL", "0", "TOOL_MAX_PARALLEL"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.key+"="+tc.value, func(t *testing.T) {
