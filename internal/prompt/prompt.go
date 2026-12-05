@@ -14,7 +14,7 @@ import (
 	"github.com/cloudwego/eino/schema"
 )
 
-//go:embed templates/customer_service.md templates/extract.md
+//go:embed templates/customer_service.md templates/extract.md templates/agent.md
 var templateFS embed.FS
 
 // 模板变量名。改这里要同步改模板文件。
@@ -27,7 +27,8 @@ const (
 
 // Templates 是加载好的两套模板,进程生命周期内只加载一次。
 type Templates struct {
-	Chat    einoprompt.ChatTemplate // system(人设 + 约束) + history 占位
+	Chat    einoprompt.ChatTemplate // ch01 的纯对话人设(不带工具);ch02 起 /api/chat 改用 Agent,弃用保留
+	Agent   einoprompt.ChatTemplate // ch02:客服人设 + 工具使用原则 + history 占位
 	Extract einoprompt.ChatTemplate // system(字段定义 + JSON 示例) + 用户原文
 }
 
@@ -41,9 +42,17 @@ func Load() (*Templates, error) {
 	if err != nil {
 		return nil, err
 	}
+	agentSystem, err := readTemplate("templates/agent.md")
+	if err != nil {
+		return nil, err
+	}
 	return &Templates{
 		Chat: einoprompt.FromMessages(schema.FString,
 			schema.SystemMessage(chatSystem),
+			schema.MessagesPlaceholder(VarHistory, false),
+		),
+		Agent: einoprompt.FromMessages(schema.FString,
+			schema.SystemMessage(agentSystem),
 			schema.MessagesPlaceholder(VarHistory, false),
 		),
 		Extract: einoprompt.FromMessages(schema.FString,

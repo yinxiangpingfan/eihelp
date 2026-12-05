@@ -95,6 +95,26 @@ func TestLoad_ExtractTemplateRendersSystemAndUserText(t *testing.T) {
 	}
 }
 
+func TestLoad_AgentTemplateCarriesToolPrinciples(t *testing.T) {
+	tpl := mustLoad(t)
+	msgs, err := tpl.Agent.Format(context.Background(), tpl.ChatVars("喵喵优选", "小喵", []*schema.Message{schema.UserMessage("1001 到哪了")}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(msgs) != 2 || msgs[0].Role != schema.System || msgs[1].Content != "1001 到哪了" {
+		t.Fatalf("want [system, user], got %+v", msgs)
+	}
+	sys := msgs[0].Content
+	for _, kw := range []string{"喵喵优选", "小喵", "工具使用原则", "必须先调用", "query_faq", "create_ticket", "唯一事实来源", "暂时查不到", "以平台售后规则为准", "人工客服", "不臆造"} {
+		if !strings.Contains(sys, kw) {
+			t.Errorf("agent system prompt must mention %q:\n%s", kw, sys)
+		}
+	}
+	if strings.Contains(sys, "{") {
+		t.Errorf("unresolved template syntax:\n%s", sys)
+	}
+}
+
 func TestLoad_UserTextWithBracesIsNotTreatedAsVariable(t *testing.T) {
 	tpl := mustLoad(t)
 	// 用户原文里的花括号不能被当成模板变量(用户消息是变量值,不是模板)
