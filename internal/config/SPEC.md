@@ -19,6 +19,7 @@ tags: [eihelp, module]
 - 必填 `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`,缺哪个报哪个、一次报全;可选项都有默认值。
 - `LLM_EXTRA_JSON` 必须是 JSON 对象,解析成 `ExtraFields` 原样并入上游请求体(见 eihelp-architecture「上游接入」)。
 - 数值字段有范围:温度 [0, 2] 且拒绝 NaN/Inf;超时秒数上限取 `MaxInt64 / time.Second`(再大会让 `time.Duration` 溢出成负数);`MAX_TOKENS` / `HISTORY_TOKEN_BUDGET` ≥ 1。
+- ch02 新增:`MYSQL_DSN`(默认指向 Docker 的 3307 库,空串视为未设置)、`TOOL_TIMEOUT_SECONDS`(默认 5,1~3600)、`TOOL_MAX_PARALLEL`(默认 3,1~16)。
 
 ## 不变量
 
