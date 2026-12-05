@@ -8,7 +8,7 @@
   :root {
     --bg: #f4f6f8; --panel: #ffffff; --line: #e5e8ec; --text: #1f2329; --muted: #8a919f;
     --brand: #2f6fed; --brand-dark: #2458c4; --user: #2f6fed; --user-text: #fff; --bot: #f1f3f6;
-    --reason: #f8f9fb; --error: #c0392b;
+    --reason: #f8f9fb; --error: #c0392b; --ok: #1e8e3e; --warn: #b7791f;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
@@ -27,9 +27,7 @@
     border-radius: 999px; padding: 6px 14px; font-size: 13px; cursor: pointer;
   }
   header button:hover { background: rgba(255,255,255,.3); }
-  main {
-    flex: 1; overflow-y: auto; padding: 20px; scroll-behavior: smooth;
-  }
+  main { flex: 1; overflow-y: auto; padding: 20px; scroll-behavior: smooth; }
   .wrap { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
   .row { display: flex; gap: 10px; align-items: flex-start; }
   .row.user { flex-direction: row-reverse; }
@@ -40,7 +38,7 @@
   .row.user .avatar { background: #9aa3b2; }
   .bubble {
     max-width: 78%; padding: 10px 14px; border-radius: 14px; background: var(--bot);
-    white-space: normal; word-break: break-word; box-shadow: 0 1px 1px rgba(0,0,0,.04);
+    word-break: break-word; box-shadow: 0 1px 1px rgba(0,0,0,.04);
   }
   .row.user .bubble { background: var(--user); color: var(--user-text); }
   .bubble .content { white-space: pre-wrap; }
@@ -52,9 +50,22 @@
   }
   details.reason summary { cursor: pointer; outline: none; }
   details.reason .body { white-space: pre-wrap; margin-top: 4px; max-height: 200px; overflow: auto; }
+  .tools { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px -4px 8px; }
+  .tool {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+    font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: #eef4ff; color: var(--brand-dark); border: 1px solid #d6e2ff;
+  }
+  .tool .st { font-weight: 600; }
+  .tool.running .st { color: var(--warn); }
+  .tool.running .st::after { content: "…"; animation: dots 1s steps(3) infinite; }
+  .tool.ok .st { color: var(--ok); }
+  .tool.error, .tool.skipped { background: #fdecea; color: var(--error); border-color: #f5c6c0; }
+  .tool.error .st, .tool.skipped .st { color: var(--error); }
   .meta { display: block; margin-top: 6px; font-size: 11px; color: var(--muted); }
   .cursor::after { content: "▍"; color: var(--brand); animation: blink 1s steps(1) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
+  @keyframes dots { 0% { content: ""; } 33% { content: "."; } 66% { content: ".."; } 100% { content: "..."; } }
   footer { padding: 12px 20px 18px; background: var(--panel); border-top: 1px solid var(--line); }
   footer form { max-width: 760px; margin: 0 auto; display: flex; gap: 10px; align-items: flex-end; }
   textarea {
@@ -76,15 +87,15 @@
 <header>
   <div>
     <h1>EiHelp 智能客服</h1>
-    <div class="sub" id="subtitle">售后 · 订单 · 物流 · 退换货</div>
+    <div class="sub" id="subtitle">订单 · 物流 · 商品 · 售后政策</div>
   </div>
   <button id="newSession" type="button">新建会话</button>
 </header>
 
 <main id="chat">
   <div class="wrap" id="thread">
-    <div class="hint">直接输入问题开始对话。回复会逐字流式显示;追问时自动带上本会话上下文。<br>
-      试试:<code>我订单号是 20261203123456,耳机坏了想退款</code> → 再问 <code>我刚才说的订单号是多少?</code></div>
+    <div class="hint">直接输入问题,客服会自己决定要不要查数据:订单 / 物流 / 商品 / 平台政策都会先调工具再回答,气泡里能看到这轮调了哪个工具。<br>
+      试试:<code>订单 1001 的物流到哪了</code> · <code>退货政策是什么</code> · <code>邮费是多少</code></div>
   </div>
 </main>
 
@@ -104,9 +115,14 @@
   const sendBtn = document.getElementById('send');
   const statusEl = document.getElementById('status');
   const subtitle = document.getElementById('subtitle');
-  const hint = thread.querySelector('.hint');
 
-  let sessionId = localStorage.getItem('eihelp.session') || '';
+  // 会话身份:user_id 是本浏览器的稳定标识,conversation_id 是后端会话(落库的自增 id)
+  let userId = localStorage.getItem('eihelp.user_id');
+  if (!userId) {
+    userId = 'u-' + Array.from(crypto.getRandomValues(new Uint8Array(8))).map(b => b.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem('eihelp.user_id', userId);
+  }
+  let conversationId = Number(localStorage.getItem('eihelp.conversation_id') || 0);
   let busy = false;
   let currentAbort = null;
   let turns = 0;
@@ -123,16 +139,19 @@
     input.style.height = Math.min(input.scrollHeight, 160) + 'px';
   }
   function scrollToEnd() { window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }
-
   function escapeHtml(s) {
     return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
-  // 极简 markdown:**粗体** 和换行;不解析其他语法,避免流式中途渲染出错
+  // 极简 markdown:**粗体**;不解析其他语法,避免流式中途渲染出错
   function renderLite(el, text) {
     el.innerHTML = escapeHtml(text).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
   }
+  function showSubtitle() {
+    subtitle.textContent = (conversationId ? '会话 #' + conversationId + ' · ' : '') + '订单 · 物流 · 商品 · 售后政策';
+  }
 
   function addRow(role, text) {
+    const hint = thread.querySelector('.hint');
     if (hint) hint.remove();
     const row = document.createElement('div');
     row.className = 'row ' + role;
@@ -152,9 +171,31 @@
     return { row, bubble, content };
   }
 
-  function showSessionId() {
-    subtitle.textContent = (sessionId ? '会话 ' + sessionId.slice(0, 8) + '… · ' : '') + '售后 · 订单 · 物流 · 退换货';
+  // 工具徽章:按 tool_call_id 建,状态帧来了就更新
+  function ensureToolsRow(bubble, content) {
+    let row = bubble.querySelector('.tools');
+    if (!row) {
+      row = document.createElement('div');
+      row.className = 'tools';
+      bubble.insertBefore(row, content);
+    }
+    return row;
   }
+  function toolChip(bubble, content, id, name) {
+    const row = ensureToolsRow(bubble, content);
+    let chip = row.querySelector(`[data-id="${cssEscape(id)}"]`);
+    if (!chip) {
+      chip = document.createElement('span');
+      chip.className = 'tool';
+      chip.dataset.id = id;
+      chip.innerHTML = '🔧 <span class="name"></span> <span class="st"></span>';
+      chip.querySelector('.name').textContent = name || id;
+      row.appendChild(chip);
+    }
+    if (name) chip.querySelector('.name').textContent = name;
+    return chip;
+  }
+  function cssEscape(s) { return (window.CSS && CSS.escape) ? CSS.escape(s) : s.replace(/[^a-zA-Z0-9_-]/g, '\\$&'); }
 
   async function send(text) {
     const message = text.trim();
@@ -168,14 +209,16 @@
     content.classList.add('cursor');
     const started = performance.now();
     let answer = '', reasoning = '', reasonEl = null, usage = null;
-    setStatus('正在回复…');
 
     currentAbort = new AbortController();
+    setStatus('正在回复…');
     try {
+      const body = { user_id: userId, message };
+      if (conversationId) body.conversation_id = conversationId;
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: sessionId, message }),
+        body: JSON.stringify(body),
         signal: currentAbort.signal,
       });
 
@@ -186,8 +229,8 @@
         content.textContent = msg;
         return;
       }
-      const sid = res.headers.get('X-Session-Id');
-      if (sid && sid !== sessionId) { sessionId = sid; localStorage.setItem('eihelp.session', sid); showSessionId(); }
+      const cid = Number(res.headers.get('X-Conversation-Id') || 0);
+      if (cid && cid !== conversationId) { conversationId = cid; localStorage.setItem('eihelp.conversation_id', String(cid)); showSubtitle(); }
 
       // 手动解析 SSE:按空行分帧,每行 "data: ..."
       const reader = res.body.getReader();
@@ -200,14 +243,40 @@
           if (data === '[DONE]') continue;
           let chunk;
           try { chunk = JSON.parse(data); } catch (_) { continue; }
+
+          // 扩展帧:工具执行状态(不入库,只给页面画徽章)
+          if (chunk.tool_status) {
+            const st = chunk.tool_status;
+            const chip = toolChip(bubble, content, st.tool_call_id, st.name);
+            chip.className = 'tool ' + st.status;
+            const stEl = chip.querySelector('.st');
+            if (st.status === 'running') stEl.textContent = '执行中';
+            else if (st.status === 'ok') stEl.textContent = '✓ ' + (st.elapsed_ms || 0) + 'ms';
+            else if (st.status === 'skipped') stEl.textContent = '已跳过';
+            else stEl.textContent = '✗ 失败' + (st.message ? ':' + st.message.slice(0, 60) : '');
+            chip.title = st.message || '';
+            scrollToEnd();
+            continue;
+          }
           if (chunk.error) {
             bubble.classList.add('error');
             answer = chunk.error.message || '出错了';
             renderLite(content, answer);
             return;
           }
+          if (chunk.conversation_id && !conversationId) {
+            conversationId = chunk.conversation_id;
+            localStorage.setItem('eihelp.conversation_id', String(conversationId));
+            showSubtitle();
+          }
           for (const c of chunk.choices || []) {
             const d = c.delta || {};
+            // 标准帧:模型定下的工具调用 → 先画一个"等待"徽章,状态帧来了再更新
+            for (const tc of d.tool_calls || []) {
+              const chip = toolChip(bubble, content, tc.id, tc.function && tc.function.name);
+              if (!chip.classList.contains('running') && !chip.classList.contains('ok')) chip.className = 'tool running';
+              chip.title = tc.function && tc.function.arguments || '';
+            }
             if (d.reasoning_content) {
               reasoning += d.reasoning_content;
               if (!reasonEl) {
@@ -215,7 +284,7 @@
                 reasonEl.className = 'reason';
                 reasonEl.open = true;
                 reasonEl.innerHTML = '<summary>思考中…</summary><div class="body"></div>';
-                bubble.insertBefore(reasonEl, content);
+                bubble.insertBefore(reasonEl, bubble.querySelector('.tools') || content);
               }
               reasonEl.querySelector('.body').textContent = reasoning;
             }
@@ -268,13 +337,14 @@
   input.addEventListener('input', autosize);
   document.getElementById('newSession').addEventListener('click', () => {
     if (busy && currentAbort) currentAbort.abort();
-    sessionId = '';
-    localStorage.removeItem('eihelp.session');
+    conversationId = 0;
+    localStorage.removeItem('eihelp.conversation_id');
     thread.innerHTML = '<div class="hint">已新建会话。输入问题开始对话。</div>';
-    showSessionId();
+    showSubtitle();
     setBusy(false);
+    setStatus('');
   });
-  showSessionId();
+  showSubtitle();
 })();
 </script>
 </body>
