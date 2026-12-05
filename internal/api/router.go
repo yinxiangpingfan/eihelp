@@ -21,5 +21,6 @@ func NewRouter(chatHandler *ChatHandler, extractHandler *ExtractHandler) *gin.En
 	if extractHandler != nil {
 		r.POST("/api/extract", extractHandler.Handle)
 	}
+	registerStatic(r)
 	return r
 }
