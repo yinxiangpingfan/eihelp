@@ -13,7 +13,7 @@ cp .env.example .env      # 填 LLM_BASE_URL / LLM_API_KEY / LLM_MODEL
 make run                  # http://localhost:8080
 ```
 
-换上游只改 `.env` 三行,代码不动:GPT `https://api.openai.com/v1` · Claude `https://api.anthropic.com/v1/` · DeepSeek `https://api.deepseek.com/v1` · Ollama `http://localhost:11434/v1`。
+浏览器打开 **http://localhost:8080/** 就是聊天页:消息气泡、回复逐字流式显示、思考过程可折叠、自动记住会话 id 连续多轮聊。换上游只改 `.env` 三行,代码不动:GPT `https://api.openai.com/v1` · Claude `https://api.anthropic.com/v1/` · DeepSeek `https://api.deepseek.com/v1` · Ollama `http://localhost:11434/v1`。
 
 ## 三条验收(curl)
 

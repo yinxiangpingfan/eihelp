@@ -18,6 +18,7 @@ HTTP 层:gin 路由、请求 / 响应契约类型、OpenAI 兼容的 SSE 组帧�
 - `POST /api/chat`(SSE)→ `ChatHandler` → `chat.Service`
 - `POST /api/extract` → `ExtractHandler` → `aftersales.Service`
 - `GET /healthz`
+- `GET /` → 内嵌的演示聊天页(`static/index.html`,单文件、无构建步骤,同源 `fetch` + `ReadableStream` 解析 `/api/chat` 的 SSE)
 - `NewRouter` 对传 nil 的 handler 不注册对应路由(测试按需装配)。
 
 ## SSE 契约(`SSEWriter`)
