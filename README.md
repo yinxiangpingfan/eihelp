@@ -113,7 +113,7 @@ make eval     # 用 testdata/eval 下的标注样例给 Prompt 打分(真调模�
 ```
 
 - 可单测的代码走 TDD:`internal/{config,api,session,prompt,llm,chat,aftersales,eval}`。
-- Prompt 产出不写单测,改跑评估集:`testdata/eval/extract_samples.json`(12 条售后描述,核对订单号与诉求类型)、`chat_scenarios.json`(6 个客服场景的规则检查 + 原文目检)、`tool_samples.json`(12 条「问法 → 期望工具」,核对模型选没选对工具;query_faq 的漏召回记在明细里不算选择错误)。
+- Prompt 产出不写单测,改跑评估集:`testdata/eval/extract_samples.json`(12 条售后描述,核对订单号与诉求类型)、`chat_scenarios.json`(6 个客服场景的规则检查 + 原文目检)、`tool_samples.json`(14 条「问法 → 期望工具」,含手机号查单、按品类逛商品;核对模型选没选对工具,query_faq 的漏召回记在明细里不算选择错误)。
 - MySQL 侧:`make test-mysql` 对 Docker 里的 MySQL 跑同一套 repository 用例。
 
 ### 最近一次结果(2026-12-05,DeepSeek `deepseek-flash` @ api.deepseek.com,思考模式默认开)
@@ -122,7 +122,7 @@ make eval     # 用 testdata/eval 下的标注样例给 Prompt 打分(真调模�
 |---|---|
 | `go test ./... -race` | 12 个包全绿(假模型 + sqlite 内存库) |
 | `make test-mysql` | repository 用例对 Docker MySQL 全绿 |
-| `make eval` | **通过 30/30**(提取 12/12,对话场景 6/6,工具选择 12/12);第一轮跑出 28/30,两处失败各改了一处:评估规则「期望工具须被调用,多调不算错」、prompt + 清理 DSML 标记 |
+| `make eval` | **通过 32/32**(提取 12/12,对话场景 6/6,工具选择 14/14);过程中两次修正:评估规则「期望工具须被调用,多调不算错」、prompt + 清理 DSML 标记;工具按课程设计更新后 FAQ 参数改为问题原话,「邮费」漏召回端到端复现 |
 | `make accept`(ch01 三条) | 通过(`scripts/accept_chat.sh` 已切到 `user_id + conversation_id` 契约) |
 | 聊天页三条验收 | 见上「第二章验收」 |
 
