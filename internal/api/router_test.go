@@ -7,12 +7,11 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/yinxiangpingfan/eihelp/internal/testutil/fakemodel"
 )
 
 func newTestRouter(t *testing.T) *gin.Engine {
 	t.Helper()
-	return newChatRouter(t, fakemodel.New())
+	return newChatRig(t, nil).router
 }
 
 func TestHealthz(t *testing.T) {

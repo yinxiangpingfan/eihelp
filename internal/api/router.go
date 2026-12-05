@@ -17,6 +17,7 @@ func NewRouter(chatHandler *ChatHandler, extractHandler *ExtractHandler) *gin.En
 	})
 	if chatHandler != nil {
 		r.POST("/api/chat", chatHandler.Handle)
+		r.POST("/api/agent", chatHandler.HandleAgent)
 	}
 	if extractHandler != nil {
 		r.POST("/api/extract", extractHandler.Handle)

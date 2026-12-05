@@ -192,7 +192,7 @@ func TestExtract_EmptyTextIsRejectedWithoutCallingTheModel(t *testing.T) {
 	if _, err := svc.Extract(t.Context(), "  "); !errors.Is(err, ErrEmptyText) {
 		t.Fatalf("err = %v, want ErrEmptyText", err)
 	}
-	if fm.Calls() != 0 {
+	if len(fm.Calls()) != 0 {
 		t.Errorf("model must not be called for empty text")
 	}
 }

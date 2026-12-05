@@ -87,10 +87,10 @@ func runChat(ctx context.Context, a *app.App, dir string) []eval.Result {
 	var out []eval.Result
 	for i, sc := range scenarios {
 		var replies []string
-		var sessionID string
+		var conversationID int64
 		for _, turn := range sc.Turns {
-			id, reply, err := ask(ctx, a.Chat, sessionID, turn)
-			sessionID = id
+			id, reply, err := ask(ctx, a.Chat, conversationID, turn)
+			conversationID = id
 			if err != nil {
 				replies = append(replies, "[失败] "+err.Error())
 				break
@@ -104,9 +104,9 @@ func runChat(ctx context.Context, a *app.App, dir string) []eval.Result {
 	return out
 }
 
-// ask 跑一轮对话,返回会话 id 和完整回复。
-func ask(ctx context.Context, svc *chat.Service, sessionID, message string) (string, string, error) {
-	id, events, err := svc.Stream(ctx, sessionID, message)
+// ask 跑一轮对话,返回会话 id 和完整回复(工具调用的那几轮只收最终回答正文)。
+func ask(ctx context.Context, svc *chat.Service, conversationID int64, message string) (int64, string, error) {
+	id, events, err := svc.Stream(ctx, "eval", conversationID, message)
 	if err != nil {
 		return id, "", err
 	}

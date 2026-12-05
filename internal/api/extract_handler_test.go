@@ -78,8 +78,8 @@ func TestExtractHandler_InvalidOutputTwiceIs502(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), `"code":"invalid_structured_output"`) || !strings.Contains(rec.Body.String(), ErrorTypeUpstream) {
 		t.Errorf("body = %s", rec.Body.String())
 	}
-	if fm.Calls() != 2 {
-		t.Errorf("calls = %d, want 2", fm.Calls())
+	if len(fm.Calls()) != 2 {
+		t.Errorf("calls = %d, want 2", len(fm.Calls()))
 	}
 }
 
@@ -104,7 +104,7 @@ func TestExtractHandler_UnsupportedResponseFormatIs502WithHint(t *testing.T) {
 	if !strings.Contains(body, `"code":"response_format_unsupported"`) || !strings.Contains(body, "json_object") {
 		t.Errorf("body should name json_object and the code, got %s", body)
 	}
-	if fm.Calls() != 1 {
-		t.Errorf("must not retry a config mismatch, calls = %d", fm.Calls())
+	if len(fm.Calls()) != 1 {
+		t.Errorf("must not retry a config mismatch, calls = %d", len(fm.Calls()))
 	}
 }

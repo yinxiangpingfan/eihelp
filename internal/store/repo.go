@@ -11,6 +11,9 @@ import (
 // ErrNotFound 表示按 id 没查到。
 var ErrNotFound = errors.New("记录不存在")
 
+// ErrDB 是所有数据库错误的哨兵:上层据此回 503,而不是当成上游或请求错误。
+var ErrDB = errors.New("数据库错误")
+
 // Repo 封装四张表的访问;不包含业务判断(状态流转的规则在 tools / chat 里)。
 type Repo struct {
 	db *gorm.DB

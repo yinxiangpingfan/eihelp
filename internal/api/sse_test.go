@@ -56,25 +56,25 @@ func TestSSEWriter_FullSequenceIsOpenAICompatible(t *testing.T) {
 	w := NewSSEWriter(rec, "chatcmpl-abc", "deepseek-chat")
 	usage := &Usage{PromptTokens: 132, CompletionTokens: 48, TotalTokens: 180}
 
-	if err := w.Start("sess-1"); err != nil {
+	if err := w.Start(42); err != nil {
 		t.Fatal(err)
 	}
 	_ = w.Reasoning("先想想")
 	_ = w.Content("您")
 	_ = w.Content("好")
-	if err := w.Done("sess-1", usage); err != nil {
+	if err := w.Done(42, usage); err != nil {
 		t.Fatal(err)
 	}
 
 	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/event-stream") {
 		t.Errorf("Content-Type = %q", ct)
 	}
-	for _, h := range []string{"Cache-Control", "Connection", "X-Accel-Buffering", "X-Session-Id"} {
+	for _, h := range []string{"Cache-Control", "Connection", "X-Accel-Buffering", "X-Conversation-Id"} {
 		if rec.Header().Get(h) == "" {
 			t.Errorf("header %s missing", h)
 		}
 	}
-	if got := rec.Header().Get("X-Session-Id"); got != "sess-1" {
+	if got := rec.Header().Get("X-Conversation-Id"); got != "42" {
 		t.Errorf("X-Session-Id = %q", got)
 	}
 
@@ -93,8 +93,8 @@ func TestSSEWriter_FullSequenceIsOpenAICompatible(t *testing.T) {
 	if first.Created == 0 {
 		t.Error("first chunk should carry created")
 	}
-	if first.SessionID != "sess-1" {
-		t.Errorf("first chunk should carry session_id, got %+v", first)
+	if first.ConversationID != 42 {
+		t.Errorf("first chunk should carry conversation_id, got %+v", first)
 	}
 	if len(first.Choices) != 1 || first.Choices[0].Delta.Role != "assistant" || first.Choices[0].Delta.Content != "" {
 		t.Errorf("first chunk delta should be role=assistant only, got %+v", first.Choices)
@@ -121,8 +121,8 @@ func TestSSEWriter_FullSequenceIsOpenAICompatible(t *testing.T) {
 	if len(last.Choices) != 0 || last.Usage == nil || *last.Usage != *usage {
 		t.Errorf("usage frame wrong: %+v", last)
 	}
-	if last.SessionID != "sess-1" {
-		t.Errorf("usage frame should carry session_id, got %+v", last)
+	if last.ConversationID != 42 {
+		t.Errorf("usage frame should carry conversation_id, got %+v", last)
 	}
 
 	// 5 帧 JSON + [DONE],每帧至少刷一次
@@ -134,31 +134,31 @@ func TestSSEWriter_FullSequenceIsOpenAICompatible(t *testing.T) {
 func TestSSEWriter_RawJSONShape(t *testing.T) {
 	rec := newFlushRecorder()
 	w := NewSSEWriter(rec, "chatcmpl-abc", "m")
-	_ = w.Start("s")
+	_ = w.Start(7)
 	_ = w.Content("您")
 	frames := parseFrames(t, rec.Body.String())
 	if len(frames) != 2 {
 		t.Fatalf("want 2 frames, got %d", len(frames))
 	}
-	// 键顺序与 OpenAI 一致:session_id 作为扩展字段放在 model 后面
+	// 键顺序与 OpenAI 一致:conversation_id 作为扩展字段放在 model 后面
 	if want := `{"id":"chatcmpl-abc","object":"chat.completion.chunk","created":`; !strings.HasPrefix(frames[0], want) {
 		t.Errorf("first frame prefix = %s", frames[0])
 	}
-	if !strings.Contains(frames[0], `"model":"m","session_id":"s","choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":null}]}`) {
+	if !strings.Contains(frames[0], `"model":"m","conversation_id":7,"choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":null}]}`) {
 		t.Errorf("first frame shape = %s", frames[0])
 	}
 	if !strings.HasSuffix(frames[1], `"choices":[{"index":0,"delta":{"content":"您"},"finish_reason":null}]}`) {
 		t.Errorf("content frame shape = %s", frames[1])
 	}
-	if strings.Contains(frames[1], "session_id") {
-		t.Errorf("content frames should not repeat session_id: %s", frames[1])
+	if strings.Contains(frames[1], "conversation_id") {
+		t.Errorf("content frames should not repeat conversation_id: %s", frames[1])
 	}
 }
 
 func TestSSEWriter_NewlineInContentStaysOneFrame(t *testing.T) {
 	rec := newFlushRecorder()
 	w := NewSSEWriter(rec, "id", "m")
-	_ = w.Start("s")
+	_ = w.Start(1)
 	_ = w.Content("第一行\n第二行\r\n{\"json\":true}")
 	frames := parseFrames(t, rec.Body.String())
 	if len(frames) != 2 {
@@ -172,7 +172,7 @@ func TestSSEWriter_NewlineInContentStaysOneFrame(t *testing.T) {
 func TestSSEWriter_FailEmitsErrorThenDone(t *testing.T) {
 	rec := newFlushRecorder()
 	w := NewSSEWriter(rec, "id", "m")
-	_ = w.Start("s")
+	_ = w.Start(1)
 	if err := w.Fail("上游超时", "upstream_error"); err != nil {
 		t.Fatal(err)
 	}
@@ -210,6 +210,37 @@ func TestNewChunkID(t *testing.T) {
 			t.Fatalf("duplicate id %q", id)
 		}
 		seen[id] = true
+	}
+}
+
+func TestSSEWriter_ToolCallFrameIsOpenAIShaped(t *testing.T) {
+	rec := newFlushRecorder()
+	w := NewSSEWriter(rec, "id", "m")
+	_ = w.Start(1)
+	if err := w.ToolCall(0, "call_1", "query_logistics", `{"order_id":"1001"}`); err != nil {
+		t.Fatal(err)
+	}
+	frames := parseFrames(t, rec.Body.String())
+	if len(frames) != 2 {
+		t.Fatalf("frames = %d", len(frames))
+	}
+	if !strings.HasSuffix(frames[1], `"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"query_logistics","arguments":"{\"order_id\":\"1001\"}"}}]},"finish_reason":null}]}`) {
+		t.Errorf("tool_calls frame shape = %s", frames[1])
+	}
+	var ch Chunk
+	if err := json.Unmarshal([]byte(frames[1]), &ch); err != nil || len(ch.Choices[0].Delta.ToolCalls) != 1 || ch.Choices[0].Delta.ToolCalls[0].Function.Name != "query_logistics" {
+		t.Errorf("tool_calls frame must round-trip: %v %s", err, frames[1])
+	}
+}
+
+func TestSSEWriter_ToolStatusExtensionFrame(t *testing.T) {
+	rec := newFlushRecorder()
+	w := NewSSEWriter(rec, "id", "m")
+	_ = w.Start(1)
+	_ = w.ToolStatus(ToolStatus{Name: "query_faq", ToolCallID: "call_9", Status: "error", ElapsedMs: 12, Message: "工具 query_faq 执行失败:boom"})
+	frames := parseFrames(t, rec.Body.String())
+	if len(frames) != 2 || frames[1] != `{"tool_status":{"name":"query_faq","tool_call_id":"call_9","status":"error","elapsed_ms":12,"message":"工具 query_faq 执行失败:boom"}}` {
+		t.Fatalf("frames = %v", frames)
 	}
 }
 

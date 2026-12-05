@@ -20,8 +20,9 @@ func NewChunkID() string {
 	return "chatcmpl-" + hex.EncodeToString(b)
 }
 
-// SSEWriter 把一次对话响应写成 OpenAI 兼容的 SSE 流:首帧 role + session_id,中间若干 delta 帧,
-// 末帧 usage + session_id,最后 [DONE]。每写一帧立即 Flush,保证 curl -N 能看到逐 token 输出。
+// SSEWriter 把一次对话响应写成 OpenAI 兼容的 SSE 流:首帧 role + conversation_id,中间若干 delta 帧
+// (正文 / 思考 / 标准 tool_calls),工具执行状态走 tool_status 扩展帧,末帧 usage,最后 [DONE]。
+// 每写一帧立即 Flush,保证 curl -N 能看到逐 token 输出。
 type SSEWriter struct {
 	w       http.ResponseWriter
 	flusher http.Flusher
@@ -35,26 +36,25 @@ func NewSSEWriter(w http.ResponseWriter, id, model string) *SSEWriter {
 	return &SSEWriter{w: w, flusher: fl, id: id, model: model, created: time.Now().Unix()}
 }
 
-// Start 写响应头和首帧。必须在任何正文写出之前调用;ResponseWriter 不支持 Flush 时直接报错,
-// 因为没有 Flush 的 SSE 等于攒完再一次吐出。
-func (s *SSEWriter) Start(sessionID string) error {
+// Start 写响应头和首帧。必须在任何正文写出之前调用;ResponseWriter 不支持 Flush 时直接报错。
+func (s *SSEWriter) Start(conversationID int64) error {
 	if s.flusher == nil {
-		return errors.New("SSE 需要 支持 Flush 的 ResponseWriter")
+		return errors.New("SSE 需要支持 Flush 的 ResponseWriter")
 	}
 	h := s.w.Header()
 	h.Set("Content-Type", "text/event-stream; charset=utf-8")
 	h.Set("Cache-Control", "no-cache")
 	h.Set("Connection", "keep-alive")
 	h.Set("X-Accel-Buffering", "no")
-	h.Set("X-Session-Id", sessionID)
+	h.Set("X-Conversation-Id", fmt.Sprint(conversationID))
 	s.w.WriteHeader(http.StatusOK)
 	return s.write(Chunk{
-		ID:        s.id,
-		Object:    objectChunk,
-		Created:   s.created,
-		Model:     s.model,
-		SessionID: sessionID,
-		Choices:   []Choice{{Index: 0, Delta: Delta{Role: "assistant"}}},
+		ID:             s.id,
+		Object:         objectChunk,
+		Created:        s.created,
+		Model:          s.model,
+		ConversationID: conversationID,
+		Choices:        []Choice{{Index: 0, Delta: Delta{Role: "assistant"}}},
 	})
 }
 
@@ -68,16 +68,28 @@ func (s *SSEWriter) Reasoning(text string) error {
 	return s.write(s.chunk(Delta{ReasoningContent: text}))
 }
 
-// Done 写末帧(choices 为空数组 + usage + session_id)和 [DONE]。
-func (s *SSEWriter) Done(sessionID string, usage *Usage) error {
+// ToolCall 推标准 delta.tool_calls 帧:模型定下的工具调用(参数已合并完整)。
+func (s *SSEWriter) ToolCall(index int, id, name, arguments string) error {
+	return s.write(s.chunk(Delta{ToolCalls: []ToolCallDelta{{
+		Index: index, ID: id, Type: "function", Function: Function{Name: name, Arguments: arguments},
+	}}}))
+}
+
+// ToolStatus 推扩展帧:工具执行状态,给页面画徽章用。
+func (s *SSEWriter) ToolStatus(st ToolStatus) error {
+	return s.writeRaw(jsonString(ToolStatusFrame{ToolStatus: st}))
+}
+
+// Done 写末帧(choices 为空数组 + usage + conversation_id)和 [DONE]。
+func (s *SSEWriter) Done(conversationID int64, usage *Usage) error {
 	if err := s.write(Chunk{
-		ID:        s.id,
-		Object:    objectChunk,
-		Created:   s.created,
-		Model:     s.model,
-		SessionID: sessionID,
-		Choices:   []Choice{},
-		Usage:     usage,
+		ID:             s.id,
+		Object:         objectChunk,
+		Created:        s.created,
+		Model:          s.model,
+		ConversationID: conversationID,
+		Choices:        []Choice{},
+		Usage:          usage,
 	}); err != nil {
 		return err
 	}
@@ -86,11 +98,7 @@ func (s *SSEWriter) Done(sessionID string, usage *Usage) error {
 
 // Fail 在流中途出错时写一帧 OpenAI 风格错误体,再写 [DONE] 收尾。
 func (s *SSEWriter) Fail(message, typ string) error {
-	body, err := json.Marshal(ErrorBody{Error: ErrorObject{Message: message, Type: typ}})
-	if err != nil {
-		return err
-	}
-	if err := s.writeRaw(string(body)); err != nil {
+	if err := s.writeRaw(jsonString(ErrorBody{Error: ErrorObject{Message: message, Type: typ}})); err != nil {
 		return err
 	}
 	return s.writeRaw("[DONE]")
@@ -106,12 +114,14 @@ func (s *SSEWriter) chunk(d Delta) Chunk {
 	}
 }
 
-func (s *SSEWriter) write(v any) error {
+func (s *SSEWriter) write(v any) error { return s.writeRaw(jsonString(v)) }
+
+func jsonString(v any) string {
 	b, err := json.Marshal(v)
 	if err != nil {
-		return err
+		return `{"error":{"message":"序列化帧失败","type":"internal_error"}}`
 	}
-	return s.writeRaw(string(b))
+	return string(b)
 }
 
 // writeRaw 按 SSE 规范写一帧:每个物理行一个 "data: ",帧尾空行,然后 Flush。

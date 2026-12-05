@@ -53,8 +53,12 @@ func (m *mock) order(orderID string) OrderOutput {
 	}
 }
 
+// carrierPrefix 让运单号前缀和快递公司对得上(顺丰 SF / 中通 ZT / 圆通 YT / 京东 JD),免得模型替 mock 数据的不一致操心。
+var carrierPrefix = map[string]string{"顺丰速运": "SF", "中通快递": "ZT", "圆通速递": "YT", "京东物流": "JD"}
+
 func (m *mock) logistics(orderID string) LogisticsOutput {
 	now := time.Now()
+	carrier := m.pick(carriers)
 	status := m.pick(logiStatuses)
 	nodes := []LogisticsNode{}
 	// 时间线:从发货到现在,2~4 个节点
@@ -68,7 +72,7 @@ func (m *mock) logistics(orderID string) LogisticsOutput {
 		}
 		desc := "快件已到达 " + where + "转运中心"
 		if i == 0 {
-			desc = "商家已发货,快递员已揽收(" + m.pick(carriers) + ")"
+			desc = "商家已发货,快递员已揽收(" + carrier + ")"
 		}
 		if i == n-1 {
 			where = cur
@@ -85,8 +89,8 @@ func (m *mock) logistics(orderID string) LogisticsOutput {
 	}
 	return LogisticsOutput{
 		OrderID:       orderID,
-		Carrier:       m.pick(carriers),
-		TrackingNo:    "SF" + strconv.FormatUint(m.seed%1e12, 10),
+		Carrier:       carrier,
+		TrackingNo:    carrierPrefix[carrier] + strconv.FormatUint(m.seed%1e12, 10),
 		Status:        status,
 		CurrentCity:   cur,
 		EstimatedTime: now.Add(time.Duration(m.rng.Intn(72)) * time.Hour).Format("2006-01-02 15:04"),

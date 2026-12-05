@@ -1,4 +1,5 @@
 // Package fakemodel 提供可脚本化的假 ChatModel:单测用它代替真上游,不花钱、不触网。
+// ch02 起支持 WithTools:返回一个"绑定了工具"的包装,并记录每次调用是否带工具、带了哪些。
 package fakemodel
 
 import (
@@ -10,9 +11,10 @@ import (
 	"github.com/cloudwego/eino/schema"
 )
 
-// Chunk 是流式脚本里的一块:正文 / 思考 / usage / 让流出错的 Err。
-// WaitForCancel 置位时,这一块会阻塞到调用方的 ctx 被取消,然后以 ctx.Err() 终止流——
-// 用来确定性地模拟"客户端中途断开"。
+// Chunk 是流式脚本里的一块:正文 / 思考 / usage / 工具调用分片 / 让流出错的 Err。
+// ToolCalls 里的分片按 eino 的流式约定:同一次调用用相同的 Index,ID 与 Function.Name 在首个分片给,
+// Function.Arguments 分片拼接,由 schema.ConcatMessages 合并。
+// WaitForCancel 置位时,这一块会阻塞到调用方的 ctx 被取消,然后以 ctx.Err() 终止流。
 type Chunk struct {
 	Content       string
 	Reasoning     string
@@ -20,13 +22,20 @@ type Chunk struct {
 	Usage         *schema.TokenUsage
 	Err           error
 	WaitForCancel bool
+	ToolCalls     []schema.ToolCall
+}
+
+// CallInfo 记录一次模型调用:输入消息,以及这次调用是否绑定了工具、绑了哪些。
+type CallInfo struct {
+	BoundTools []string
+	Input      []*schema.Message
 }
 
 type Model struct {
 	mu        sync.Mutex
-	scripts   [][]Chunk           // 每次 Stream 消费一个脚本
-	generates []generateScript    // 每次 Generate 消费一条
-	inputs    [][]*schema.Message // 每次调用收到的消息(含 system)
+	scripts   [][]Chunk        // 每次 Stream 消费一个脚本
+	generates []generateScript // 每次 Generate 消费一条
+	calls     []CallInfo
 }
 
 type generateScript struct {
@@ -58,25 +67,64 @@ func (m *Model) AddGenerate(gs generateScript) *Model {
 	return m
 }
 
-// Inputs 返回每次调用收到的消息副本。
-func (m *Model) Inputs() [][]*schema.Message {
+// Calls 返回每次调用的记录(含是否绑定工具),按调用顺序。
+func (m *Model) Calls() []CallInfo {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := make([][]*schema.Message, len(m.inputs))
-	copy(out, m.inputs)
+	out := make([]CallInfo, len(m.calls))
+	copy(out, m.calls)
 	return out
 }
 
-func (m *Model) Calls() int {
+// Inputs 返回每次调用收到的消息副本(ch01 用法)。
+func (m *Model) Inputs() [][]*schema.Message {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return len(m.inputs)
+	out := make([][]*schema.Message, len(m.calls))
+	for i, c := range m.calls {
+		out[i] = c.Input
+	}
+	return out
+}
+
+// WithTools 返回绑定工具的包装;名字记进后续调用的 CallInfo,脚本与底层模型共用。
+func (m *Model) WithTools(tools []*schema.ToolInfo) (model.ToolCallingChatModel, error) {
+	names := make([]string, 0, len(tools))
+	for _, t := range tools {
+		names = append(names, t.Name)
+	}
+	return &bound{m: m, names: names}, nil
+}
+
+type bound struct {
+	m     *Model
+	names []string
+}
+
+func (b *bound) Stream(ctx context.Context, input []*schema.Message, opts ...model.Option) (*schema.StreamReader[*schema.Message], error) {
+	return b.m.stream(ctx, input, b.names, opts...)
+}
+
+func (b *bound) Generate(ctx context.Context, input []*schema.Message, opts ...model.Option) (*schema.Message, error) {
+	return b.m.generate(ctx, input, b.names, opts...)
+}
+
+func (b *bound) WithTools(tools []*schema.ToolInfo) (model.ToolCallingChatModel, error) {
+	return b.m.WithTools(tools)
+}
+
+func (m *Model) Stream(ctx context.Context, input []*schema.Message, opts ...model.Option) (*schema.StreamReader[*schema.Message], error) {
+	return m.stream(ctx, input, nil, opts...)
+}
+
+func (m *Model) Generate(ctx context.Context, input []*schema.Message, opts ...model.Option) (*schema.Message, error) {
+	return m.generate(ctx, input, nil, opts...)
 }
 
 // Stream 按脚本产出一块块消息,形状模仿 eino-ext openai 的流:usage 单独一块、Err 终止流。
-func (m *Model) Stream(ctx context.Context, input []*schema.Message, opts ...model.Option) (*schema.StreamReader[*schema.Message], error) {
+func (m *Model) stream(ctx context.Context, input []*schema.Message, bound []string, _ ...model.Option) (*schema.StreamReader[*schema.Message], error) {
 	m.mu.Lock()
-	m.inputs = append(m.inputs, input)
+	m.calls = append(m.calls, CallInfo{BoundTools: bound, Input: input})
 	if len(m.scripts) == 0 {
 		m.mu.Unlock()
 		return nil, errors.New("fakemodel: 没有 Stream 脚本了")
@@ -102,6 +150,7 @@ func (m *Model) Stream(ctx context.Context, input []*schema.Message, opts ...mod
 				Role:             schema.Assistant,
 				Content:          ch.Content,
 				ReasoningContent: ch.Reasoning,
+				ToolCalls:        ch.ToolCalls,
 				ResponseMeta: &schema.ResponseMeta{
 					FinishReason: ch.FinishReason,
 					Usage:        ch.Usage,
@@ -116,10 +165,10 @@ func (m *Model) Stream(ctx context.Context, input []*schema.Message, opts ...mod
 }
 
 // Generate 按脚本返回一条完整消息。
-func (m *Model) Generate(ctx context.Context, input []*schema.Message, opts ...model.Option) (*schema.Message, error) {
+func (m *Model) generate(ctx context.Context, input []*schema.Message, bound []string, _ ...model.Option) (*schema.Message, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.inputs = append(m.inputs, input)
+	m.calls = append(m.calls, CallInfo{BoundTools: bound, Input: input})
 	if len(m.generates) == 0 {
 		return nil, errors.New("fakemodel: 没有 Generate 脚本了")
 	}
