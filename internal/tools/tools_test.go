@@ -1,0 +1,311 @@
+package tools_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/cloudwego/eino/components/tool"
+	"github.com/cloudwego/eino/components/tool/utils"
+	"github.com/cloudwego/eino/schema"
+	"github.com/yinxiangpingfan/eihelp/internal/store"
+	"github.com/yinxiangpingfan/eihelp/internal/store/storetest"
+	"github.com/yinxiangpingfan/eihelp/internal/tools"
+)
+
+// flaky 是一个会先失败 failFirst 次再成功的工具,用来测重试 / 超时策略。
+func flaky(t *testing.T, failFirst int32, sleep time.Duration) (tool.InvokableTool, *atomic.Int32) {
+	t.Helper()
+	var n atomic.Int32
+	tl, err := utils.InferTool("flaky", "测试用", func(ctx context.Context, in struct {
+		X string `json:"x" jsonschema:"required"`
+	}) (string, error) {
+		if n.Add(1) <= failFirst {
+			return "", errors.New("boom")
+		}
+		if sleep > 0 {
+			select {
+			case <-time.After(sleep):
+			case <-ctx.Done():
+				return "", ctx.Err()
+			}
+		}
+		return "ok", nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tl, &n
+}
+
+func TestRegistry_RegisterAndGet(t *testing.T) {
+	reg := tools.NewRegistry()
+	tl, _ := flaky(t, 0, 0)
+	if err := reg.Register(tl, tools.Policy{Retry: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Register(tl, tools.Policy{}); err == nil {
+		t.Fatal("duplicate tool name must be rejected")
+	}
+	if _, _, ok := reg.Get("nope"); ok {
+		t.Fatal("unknown tool must not be found")
+	}
+	got, policy, ok := reg.Get("flaky")
+	if !ok || got == nil || policy.Retry != 1 {
+		t.Fatalf("get: ok=%v policy=%+v", ok, policy)
+	}
+	infos, err := reg.Infos(context.Background())
+	if err != nil || len(infos) != 1 || infos[0].Name != "flaky" {
+		t.Fatalf("infos: %+v %v", infos, err)
+	}
+	if names := reg.Names(); len(names) != 1 || names[0] != "flaky" {
+		t.Fatalf("names: %v", names)
+	}
+}
+
+func TestExecutor_RetriesReadToolsOnce(t *testing.T) {
+	reg := tools.NewRegistry()
+	tl, calls := flaky(t, 1, 0)
+	_ = reg.Register(tl, tools.Policy{Retry: 1})
+	ex := tools.NewExecutor(reg, time.Second, 3, 3)
+	res := ex.Run(context.Background(), []schema.ToolCall{{ID: "c1", Function: schema.FunctionCall{Name: "flaky", Arguments: `{"x":"a"}`}}})
+	if len(res) != 1 || !res[0].OK || res[0].Output != "ok" || res[0].Attempts != 2 || calls.Load() != 2 {
+		t.Fatalf("result = %+v, calls = %d", res, calls.Load())
+	}
+}
+
+func TestExecutor_GivesUpAfterRetries(t *testing.T) {
+	reg := tools.NewRegistry()
+	tl, _ := flaky(t, 5, 0)
+	_ = reg.Register(tl, tools.Policy{Retry: 1})
+	ex := tools.NewExecutor(reg, time.Second, 3, 3)
+	res := ex.Run(context.Background(), []schema.ToolCall{{ID: "c1", Function: schema.FunctionCall{Name: "flaky", Arguments: `{"x":"a"}`}}})
+	if res[0].OK || res[0].Attempts != 2 || !strings.Contains(res[0].Err, "boom") {
+		t.Fatalf("result = %+v", res)
+	}
+}
+
+func TestExecutor_WriteToolsAreNotRetried(t *testing.T) {
+	reg := tools.NewRegistry()
+	tl, calls := flaky(t, 1, 0)
+	_ = reg.Register(tl, tools.Policy{Write: true})
+	ex := tools.NewExecutor(reg, time.Second, 3, 3)
+	res := ex.Run(context.Background(), []schema.ToolCall{{ID: "c1", Function: schema.FunctionCall{Name: "flaky", Arguments: `{"x":"a"}`}}})
+	if res[0].OK || res[0].Attempts != 1 || calls.Load() != 1 {
+		t.Fatalf("write tool must run exactly once: %+v calls=%d", res, calls.Load())
+	}
+}
+
+func TestExecutor_TimeoutIsAnErrorAndConsumesRetry(t *testing.T) {
+	reg := tools.NewRegistry()
+	tl, _ := flaky(t, 0, 300*time.Millisecond)
+	_ = reg.Register(tl, tools.Policy{Retry: 1})
+	ex := tools.NewExecutor(reg, 50*time.Millisecond, 3, 3)
+	start := time.Now()
+	res := ex.Run(context.Background(), []schema.ToolCall{{ID: "c1", Function: schema.FunctionCall{Name: "flaky", Arguments: `{"x":"a"}`}}})
+	if res[0].OK || res[0].Attempts != 2 || !strings.Contains(res[0].Err, "超时") {
+		t.Fatalf("result = %+v", res)
+	}
+	if time.Since(start) < 100*time.Millisecond {
+		t.Fatalf("timeout did not apply: %v", time.Since(start))
+	}
+}
+
+func TestExecutor_InvalidArgumentsAreNotRetried(t *testing.T) {
+	reg := tools.NewRegistry()
+	tl, calls := flaky(t, 0, 0)
+	_ = reg.Register(tl, tools.Policy{Retry: 1})
+	ex := tools.NewExecutor(reg, time.Second, 3, 3)
+	res := ex.Run(context.Background(), []schema.ToolCall{{ID: "c1", Function: schema.FunctionCall{Name: "flaky", Arguments: `{bad json`}}})
+	if res[0].OK || res[0].Attempts != 1 || calls.Load() != 0 {
+		t.Fatalf("result = %+v calls=%d", res, calls.Load())
+	}
+	if !strings.Contains(res[0].Err, "参数") {
+		t.Fatalf("error should say the arguments are invalid: %+v", res)
+	}
+}
+
+func TestExecutor_UnknownToolAndCap(t *testing.T) {
+	reg := tools.NewRegistry()
+	ex := tools.NewExecutor(reg, time.Second, 3, 2)
+	calls := []schema.ToolCall{
+		{ID: "c1", Function: schema.FunctionCall{Name: "ghost", Arguments: `{}`}},
+		{ID: "c2", Function: schema.FunctionCall{Name: "ghost", Arguments: `{}`}},
+		{ID: "c3", Function: schema.FunctionCall{Name: "ghost", Arguments: `{}`}},
+	}
+	res := ex.Run(context.Background(), calls)
+	if len(res) != 3 {
+		t.Fatalf("len = %d", len(res))
+	}
+	if res[0].OK || !strings.Contains(res[0].Err, "未知工具") {
+		t.Fatalf("unknown tool: %+v", res[0])
+	}
+	if res[2].Skipped == "" || !strings.Contains(res[2].Skipped, "上限") {
+		t.Fatalf("call beyond the per-turn cap must be skipped: %+v", res[2])
+	}
+	for i := range res {
+		if res[i].ToolCallID != calls[i].ID {
+			t.Fatalf("results must keep the calls' order: %+v", res)
+		}
+	}
+}
+
+func TestExecutor_ParallelExecution(t *testing.T) {
+	reg := tools.NewRegistry()
+	slow, _ := flaky(t, 0, 150*time.Millisecond)
+	_ = reg.Register(slow, tools.Policy{})
+	ex := tools.NewExecutor(reg, time.Second, 3, 3)
+	var calls []schema.ToolCall
+	for i := 0; i < 3; i++ {
+		calls = append(calls, schema.ToolCall{ID: string(rune('a' + i)), Function: schema.FunctionCall{Name: "flaky", Arguments: `{"x":"a"}`}})
+	}
+	start := time.Now()
+	res := ex.Run(context.Background(), calls)
+	if time.Since(start) >= 400*time.Millisecond {
+		t.Fatalf("3 × 150ms tools should run in parallel, took %v", time.Since(start))
+	}
+	for _, r := range res {
+		if !r.OK {
+			t.Fatalf("result = %+v", r)
+		}
+	}
+}
+
+// ---- 业务工具 ----
+
+func newBusinessRegistry(t *testing.T) (*tools.Registry, *store.Repo) {
+	t.Helper()
+	db := storetest.NewDB(t)
+	storetest.SeedFAQ(t, db)
+	repo := store.NewRepo(db)
+	reg := tools.NewRegistry()
+	if err := tools.RegisterBusiness(reg, &tools.Deps{Repo: repo, Now: time.Now}); err != nil {
+		t.Fatal(err)
+	}
+	return reg, repo
+}
+
+func run(t *testing.T, reg *tools.Registry, ctx context.Context, name, args string) (string, error) {
+	t.Helper()
+	tl, _, ok := reg.Get(name)
+	if !ok {
+		t.Fatalf("tool %s not registered", name)
+	}
+	return tl.InvokableRun(ctx, args)
+}
+
+func TestBusinessTools_AreRegisteredWithSchemas(t *testing.T) {
+	reg, _ := newBusinessRegistry(t)
+	want := []string{"create_ticket", "query_faq", "query_logistics", "query_order", "query_product"} // Names() 按字母序
+	if got := reg.Names(); strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("names = %v, want %v", got, want)
+	}
+	infos, _ := reg.Infos(context.Background())
+	for _, info := range infos {
+		js, err := info.ParamsOneOf.ToJSONSchema()
+		if err != nil || js == nil || js.Properties.Len() == 0 {
+			t.Fatalf("%s: schema must expose parameters: %v", info.Name, err)
+		}
+		if len(info.Desc) == 0 {
+			t.Errorf("%s: description must tell the model when to use it", info.Name)
+		}
+	}
+	// create_ticket 的 ticket_type 枚举要进 schema,模型才知道只有三个值
+	tl, _, _ := reg.Get("create_ticket")
+	info, _ := tl.Info(context.Background())
+	js, _ := info.ParamsOneOf.ToJSONSchema()
+	b, _ := json.Marshal(js)
+	if !strings.Contains(string(b), "售后") || !strings.Contains(string(b), "咨询") {
+		t.Fatalf("ticket_type enum missing in schema: %s", b)
+	}
+	if strings.Contains(string(b), "conversation_id") {
+		t.Fatalf("conversation_id must be injected by the backend, not exposed to the model: %s", b)
+	}
+}
+
+func TestMockTools_AreDeterministicPerInput(t *testing.T) {
+	reg, _ := newBusinessRegistry(t)
+	ctx := context.Background()
+	a, err := run(t, reg, ctx, "query_logistics", `{"order_id":"1001"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := run(t, reg, ctx, "query_logistics", `{"order_id":"1001"}`)
+	c, _ := run(t, reg, ctx, "query_logistics", `{"order_id":"1002"}`)
+	if a != b {
+		t.Fatal("same order_id must return the same mock data")
+	}
+	if a == c {
+		t.Fatal("different order_id should return different data")
+	}
+	for name, args := range map[string]string{
+		"query_order": `{"order_id":"1001"}`, "query_product": `{"product_name":"蓝牙耳机"}`,
+	} {
+		out, err := run(t, reg, ctx, name, args)
+		if err != nil || !strings.HasPrefix(out, "{") {
+			t.Errorf("%s: out=%q err=%v", name, out, err)
+		}
+	}
+	for name := range map[string]string{"query_order": "", "query_product": "", "query_logistics": ""} {
+		if _, err := run(t, reg, ctx, name, `{"order_id":"", "product_name":""}`); err == nil {
+			t.Errorf("%s: empty lookup key must be an error", name)
+		}
+	}
+}
+
+func TestQueryFAQ_LikeHitAndExpectedMiss(t *testing.T) {
+	reg, _ := newBusinessRegistry(t)
+	ctx := context.Background()
+	hit, err := run(t, reg, ctx, "query_faq", `{"keyword":"退货"}`)
+	if err != nil || !strings.Contains(hit, `"found":true`) || !strings.Contains(hit, "退货政策") {
+		t.Fatalf("hit: %s %v", hit, err)
+	}
+	miss, err := run(t, reg, ctx, "query_faq", `{"keyword":"邮费"}`)
+	if err != nil || !strings.Contains(miss, `"found":false`) || !strings.Contains(miss, "未找到") {
+		t.Fatalf("miss: %s %v", miss, err)
+	}
+	if _, err := run(t, reg, ctx, "query_faq", `{"keyword":"  "}`); err == nil {
+		t.Fatal("blank keyword must be an error")
+	}
+}
+
+func TestCreateTicket_WritesAndHandsOff(t *testing.T) {
+	reg, repo := newBusinessRegistry(t)
+	conv, _ := repo.CreateConversation(context.Background(), "u-1")
+	ctx := tools.WithConversationID(context.Background(), conv.ID)
+
+	out, err := run(t, reg, ctx, "create_ticket", `{"description":"耳机单只无声,要求退款","ticket_type":"售后"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`"ticket_no":"TK\d{11}"`).MatchString(out) {
+		t.Fatalf("ticket_no format: %s", out)
+	}
+	got, err := repo.GetTicket(ctx, "TK"+regexp.MustCompile(`TK(\d{11})`).FindStringSubmatch(out)[1])
+	if err != nil || got.ConversationID != conv.ID || got.Status != store.TicketStatusPending || got.TicketType != store.TicketTypeAfterSale {
+		t.Fatalf("ticket in db: %+v %v", got, err)
+	}
+	c, _ := repo.GetConversation(ctx, conv.ID)
+	if c.Status != store.ConversationStatusHandedOff {
+		t.Fatalf("conversation must be handed off after a ticket: %q", c.Status)
+	}
+	second, _ := run(t, reg, ctx, "create_ticket", `{"description":"再开一张","ticket_type":"咨询"}`)
+	if no := regexp.MustCompile(`TK\d{11}`).FindString(second); !strings.HasSuffix(no, "002") {
+		t.Fatalf("second ticket of the day should be seq 002: %s", second)
+	}
+
+	if _, err := run(t, reg, ctx, "create_ticket", `{"description":"x","ticket_type":"乱填"}`); err == nil || !strings.Contains(err.Error(), "ticket_type") {
+		t.Fatalf("invalid ticket_type: %v", err)
+	}
+	if _, err := run(t, reg, ctx, "create_ticket", `{"description":"  ","ticket_type":"售后"}`); err == nil {
+		t.Fatal("blank description must be an error")
+	}
+	if _, err := run(t, reg, context.Background(), "create_ticket", `{"description":"x","ticket_type":"售后"}`); err == nil {
+		t.Fatal("create_ticket without a conversation in ctx must be an error")
+	}
+}

@@ -27,6 +27,9 @@ const (
 	TicketStatusHandled = "已处理"
 )
 
+// TicketTypes 是工单类型的封闭枚举(与 DDL 的 ENUM 一致)。
+var TicketTypes = []string{TicketTypeAfterSale, TicketTypeComplaint, TicketTypeConsult}
+
 // Conversation 是会话壳:一通对话的统一身份,messages / tickets 都引用它。
 type Conversation struct {
 	ID        int64     `gorm:"primaryKey;autoIncrement"`
