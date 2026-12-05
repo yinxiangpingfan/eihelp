@@ -3,6 +3,7 @@ package eval
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/yinxiangpingfan/eihelp/internal/aftersales"
@@ -93,6 +94,58 @@ func TestCheckChat(t *testing.T) {
 			t.Errorf("r = %+v", r)
 		}
 	})
+}
+
+func TestCheckTool(t *testing.T) {
+	t.Run("right tool", func(t *testing.T) {
+		r := CheckTool(ToolSample{Message: "q", ExpectTool: "query_logistics"}, ToolTrace{Calls: []string{"query_logistics"}})
+		if !r.Pass {
+			t.Errorf("r = %+v", r)
+		}
+	})
+	t.Run("wrong tool", func(t *testing.T) {
+		r := CheckTool(ToolSample{Message: "q", ExpectTool: "query_order"}, ToolTrace{Calls: []string{"query_logistics"}})
+		if r.Pass || !containsProblem(r, "query_order") {
+			t.Errorf("r = %+v", r)
+		}
+	})
+	t.Run("none expected", func(t *testing.T) {
+		if CheckTool(ToolSample{Message: "q", ExpectTool: "none"}, ToolTrace{}).Pass != true {
+			t.Error("no tools must pass")
+		}
+		if CheckTool(ToolSample{Message: "q", ExpectTool: "none"}, ToolTrace{Calls: []string{"query_faq"}}).Pass {
+			t.Error("unexpected tool must fail")
+		}
+	})
+	t.Run("faq miss is recorded but not a selection error", func(t *testing.T) {
+		r := CheckTool(ToolSample{Message: "邮费", ExpectTool: "query_faq"}, ToolTrace{
+			Calls:   []string{"query_faq"},
+			Results: []ToolRun{{Name: "query_faq", Status: "ok", Output: `{"found":false,"message":"未找到相关问题"}`}},
+		})
+		if !r.Pass || !strings.Contains(r.Detail, "未命中") {
+			t.Errorf("r = %+v", r)
+		}
+	})
+}
+
+func TestLoadToolSamples(t *testing.T) {
+	samples, err := LoadToolSamples("../../testdata/eval/tool_samples.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(samples) < 10 {
+		t.Errorf("tool samples must be ≥ 10, got %d", len(samples))
+	}
+	for _, s := range samples {
+		if s.Message == "" || s.ExpectTool == "" {
+			t.Errorf("sample needs message and expect_tool: %+v", s)
+		}
+		switch s.ExpectTool {
+		case "none", "query_order", "query_product", "query_logistics", "query_faq", "create_ticket":
+		default:
+			t.Errorf("unknown expect_tool %q", s.ExpectTool)
+		}
+	}
 }
 
 func TestLoadSamples(t *testing.T) {

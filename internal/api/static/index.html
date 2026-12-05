@@ -146,6 +146,9 @@
   function renderLite(el, text) {
     el.innerHTML = escapeHtml(text).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
   }
+  // 第二轮不绑工具时,个别模型会把工具调用标记当正文吐出来(<｜DSML｜ calls> … </｜DSML｜ calls>);页面兜底清掉
+  const toolMarkup = /<[｜|]+\s*DSML[｜|]+\s*calls>[\s\S]*?(?:<\/[｜|]+\s*DSML[｜|]+\s*calls>|$)/g;
+  function sanitize(text) { return text.replace(toolMarkup, ''); }
   function showSubtitle() {
     subtitle.textContent = (conversationId ? '会话 #' + conversationId + ' · ' : '') + '订单 · 物流 · 商品 · 售后政策';
   }
@@ -290,7 +293,7 @@
             }
             if (d.content) {
               answer += d.content;
-              renderLite(content, answer);
+              renderLite(content, sanitize(answer));
             }
           }
           if (chunk.usage) usage = chunk.usage;

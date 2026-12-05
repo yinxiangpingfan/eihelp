@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"regexp"
 	"strings"
 	"time"
 
@@ -297,6 +298,8 @@ func (s *Service) run(ctx context.Context, conversationID int64, input []*schema
 	// ---- 第二轮:不绑工具(单轮边界),回灌后流式出最终回答 ----
 	merged.Role = schema.Assistant
 	round2 := append(append(append([]*schema.Message{}, input...), merged), toolMsgs...)
+	// 注意:第二轮的正文是边到边转发给页面的,漏进来的工具标记要到流结束才能整体清掉(落库的是清过的);
+	// 页面端也会做一次同样的清理,详见 api 层的 static/index.html。
 	final, usage2, ok := s.pump(ctx, s.model, round2, emit)
 	if !ok {
 		return
@@ -307,6 +310,7 @@ func (s *Service) run(ctx context.Context, conversationID int64, input []*schema
 	if ctx.Err() != nil {
 		return
 	}
+	final.Content = sanitizeContent(final.Content)
 	if final.Content == "" && merged.Content == "" {
 		fail(errors.New("上游返回空内容"))
 		return
@@ -364,6 +368,15 @@ func (s *Service) pump(ctx context.Context, m Model, input []*schema.Message, em
 		merged = &schema.Message{Role: schema.Assistant}
 	}
 	return merged, usage, true
+}
+
+// toolCallMarkup 匹配 DeepSeek 在没绑工具时把工具调用当正文吐出来的内部标记(<｜DSML｜ calls> … </｜DSML｜ calls>),
+// 全角半角竖线都认。
+var toolCallMarkup = regexp.MustCompile(`(?s)<[｜|]+\s*DSML[｜|]+\s*calls>.*?(?:</[｜|]+\s*DSML[｜|]+\s*calls>|$)`)
+
+// sanitizeContent 去掉漏进正文的工具调用标记;清完为空返回 true,调用方据此决定是否算"空内容"。
+func sanitizeContent(s string) string {
+	return strings.TrimSpace(toolCallMarkup.ReplaceAllString(s, ""))
 }
 
 func toUsage(u *schema.TokenUsage) *Usage {

@@ -8,6 +8,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,7 +34,8 @@ func main() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
-	gin.SetMode(gin.ReleaseMode) // 评估不走 HTTP,不必打印 gin 的路由表
+	gin.SetMode(gin.ReleaseMode)                                                                           // 评估不走 HTTP,不必打印 gin 的路由表
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))) // 服务层的 INFO 日志不刷屏
 	a, err := app.New(ctx, cfg)
 	if err != nil {
 		fmt.Println("装配失败:", err)
@@ -44,6 +46,7 @@ func main() {
 	var results []eval.Result
 	results = append(results, runExtract(ctx, a, *dir)...)
 	results = append(results, runChat(ctx, a, *dir)...)
+	results = append(results, runTools(ctx, a, *dir)...)
 
 	passed := 0
 	for _, r := range results {
@@ -102,6 +105,59 @@ func runChat(ctx context.Context, a *app.App, dir string) []eval.Result {
 		out = append(out, r)
 	}
 	return out
+}
+
+// runTools 跑"问法 → 期望工具":每条样例开一个新会话,收集工具调用与结果,核对选择是否正确。
+func runTools(ctx context.Context, a *app.App, dir string) []eval.Result {
+	samples, err := eval.LoadToolSamples(filepath.Join(dir, "tool_samples.json"))
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	fmt.Println("\n== 工具选择 ==")
+	var out []eval.Result
+	for i, s := range samples {
+		_, events, err := a.Chat.Stream(ctx, "eval-tools", 0, s.Message)
+		var trace eval.ToolTrace
+		var answer strings.Builder
+		if err != nil {
+			trace.Results = append(trace.Results, eval.ToolRun{Name: "-", Status: "error", Output: err.Error()})
+		} else {
+			for ev := range events {
+				switch ev.Kind {
+				case chat.EventToolCall:
+					trace.Calls = append(trace.Calls, ev.ToolCall.Name)
+				case chat.EventToolStatus:
+					if ev.Status != "running" {
+						trace.Results = append(trace.Results, eval.ToolRun{Name: ev.Name, Status: ev.Status, Output: ev.Output})
+					}
+				case chat.EventContent:
+					answer.WriteString(ev.Text)
+				}
+			}
+		}
+		r := eval.CheckTool(s, trace)
+		r.Name = fmt.Sprintf("%s → 期望 %s", s.Message, s.ExpectTool)
+		if r.Detail != "tools=" {
+			r.Detail = strings.TrimSpace(r.Detail) + "\n       回答:" + firstLine(answer.String())
+		} else {
+			r.Detail = "tools=(无)\n       回答:" + firstLine(answer.String())
+		}
+		printResult(i+1, r)
+		out = append(out, r)
+	}
+	return out
+}
+
+func firstLine(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexAny(s, "\n"); i >= 0 {
+		s = s[:i]
+	}
+	if len(s) > 80 {
+		s = s[:80] + "…"
+	}
+	return s
 }
 
 // ask 跑一轮对话,返回会话 id 和完整回复(工具调用的那几轮只收最终回答正文)。

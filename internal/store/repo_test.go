@@ -136,6 +136,17 @@ func runRepoTests(t *testing.T, db *gorm.DB) {
 		if len(many) != 0 { // category 不参与 LIKE
 			t.Fatalf("category must not be searched: %+v", many)
 		}
+		// 退化匹配:较长关键词整词没命中时按两字切分 OR,"发票开具" 能碰到 "发票如何开具"
+		_ = r.CreateFAQ(ctx, &FAQ{Question: "发票如何开具", Answer: "在订单页申请开票", Category: "账务"})
+		fallback, _ := r.SearchFAQ(ctx, "发票开具", 3)
+		if len(fallback) != 1 || fallback[0].Question != "发票如何开具" {
+			t.Fatalf("bigram fallback should hit: %+v", fallback)
+		}
+		// 单个两字词不退化,"邮费" 仍然碰不到 "运费怎么算"
+		still, _ := r.SearchFAQ(ctx, "邮费", 3)
+		if len(still) != 0 {
+			t.Fatalf(`"邮费" must still miss: %+v`, still)
+		}
 	})
 
 	t.Run("tickets create get count", func(t *testing.T) {

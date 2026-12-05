@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
+	"unicode"
 
 	"gorm.io/gorm"
 )
@@ -107,17 +109,68 @@ func (r *Repo) CreateFAQ(ctx context.Context, f *FAQ) error {
 }
 
 // SearchFAQ 用关键词对 question / answer 做 LIKE,最多 limit 条。关键词不转义,调用方传纯文本。
+// 命中空且关键词较长时,退化为按 2 字切分的 OR 匹配(仍是 SQL LIKE):让"发票开具"能碰到"发票如何开具",
+// 而单字词如"邮费"仍然碰不到"运费怎么算"(验收 3 的预期漏召回保留)。
 func (r *Repo) SearchFAQ(ctx context.Context, keyword string, limit int) ([]*FAQ, error) {
+	keyword = strings.TrimSpace(keyword)
+	if keyword == "" {
+		return nil, nil
+	}
+	out, err := r.likeFAQ(ctx, []string{keyword}, limit)
+	if err != nil || len(out) > 0 {
+		return out, err
+	}
+	grams := cjkBigrams(keyword)
+	if len(grams) <= 1 {
+		return out, nil
+	}
+	return r.likeFAQ(ctx, grams, limit)
+}
+
+func (r *Repo) likeFAQ(ctx context.Context, terms []string, limit int) ([]*FAQ, error) {
 	var out []*FAQ
-	pat := "%" + keyword + "%"
+	// 每个 term 一组 (question LIKE OR answer LIKE),组间 OR,用括号包起来避免和别的条件串味
+	conds := make([]string, 0, len(terms))
+	args := make([]any, 0, len(terms)*2)
+	for _, t := range terms {
+		conds = append(conds, "(question LIKE ? OR answer LIKE ?)")
+		args = append(args, "%"+t+"%", "%"+t+"%")
+	}
 	err := r.db.WithContext(ctx).
-		Where("question LIKE ? OR answer LIKE ?", pat, pat).
+		Where(strings.Join(conds, " OR "), args...).
 		Order("id ASC").Limit(limit).
 		Find(&out).Error
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// cjkBigrams 取关键词里每段连续中日韩文字的相邻两字组合(最多 6 个),没有 CJK 就返回原词。
+func cjkBigrams(keyword string) []string {
+	var grams []string
+	run := []rune{}
+	flush := func() {
+		if len(run) == 1 {
+			grams = append(grams, string(run))
+		}
+		for i := 0; i+1 < len(run) && len(grams) < 6; i++ {
+			grams = append(grams, string(run[i:i+2]))
+		}
+		run = run[:0]
+	}
+	for _, r := range keyword {
+		if unicode.Is(unicode.Han, r) || unicode.Is(unicode.Hiragana, r) || unicode.Is(unicode.Katakana, r) || unicode.Is(unicode.Hangul, r) {
+			run = append(run, r)
+			continue
+		}
+		flush()
+	}
+	flush()
+	if len(grams) == 0 {
+		return []string{keyword}
+	}
+	return grams
 }
 
 // ---- tickets ----

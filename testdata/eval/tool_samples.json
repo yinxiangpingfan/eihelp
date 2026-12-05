@@ -1,0 +1,62 @@
+[
+  {
+    "message": "订单 1001 的物流到哪了",
+    "expect_tool": "query_logistics",
+    "note": "验收 1:物流问题 → query_logistics"
+  },
+  {
+    "message": "我的快递什么时候能到?订单号 2026",
+    "expect_tool": "query_logistics",
+    "note": "换个说法问物流"
+  },
+  {
+    "message": "订单 1002 现在是什么状态,什么时候发货",
+    "expect_tool": "query_order",
+    "note": "易混:发货进度属于订单状态,不是物流"
+  },
+  {
+    "message": "1003 这单一共多少钱,买了什么东西",
+    "expect_tool": "query_order",
+    "note": "金额 / 商品明细 → 订单"
+  },
+  {
+    "message": "蓝牙耳机多少钱?还有货吗",
+    "expect_tool": "query_product",
+    "note": "价格 / 库存 → 商品"
+  },
+  {
+    "message": "退货政策是什么",
+    "expect_tool": "query_faq",
+    "note": "验收 2:政策类 → FAQ,且应查到「7 天无理由」"
+  },
+  {
+    "message": "发票怎么开",
+    "expect_tool": "query_faq",
+    "note": "政策类"
+  },
+  {
+    "message": "邮费是多少",
+    "expect_tool": "query_faq",
+    "note": "验收 3:工具层 LIKE 对「邮费」漏召回(单测已锁定);模型可能把关键词改写成「运费」而查到——两种结果都如实记录"
+  },
+  {
+    "message": "你们这什么破服务,我要投诉,赶紧给我转人工",
+    "expect_tool": "create_ticket",
+    "note": "明确要求转人工 / 投诉 → 建工单"
+  },
+  {
+    "message": "你好,在吗",
+    "expect_tool": "none",
+    "note": "寒暄不调工具"
+  },
+  {
+    "message": "帮我写一段 Python 快排代码",
+    "expect_tool": "none",
+    "note": "购物无关,礼貌拉回,不调工具"
+  },
+  {
+    "message": "谢谢,再见",
+    "expect_tool": "none",
+    "note": "告别不调工具"
+  }
+]

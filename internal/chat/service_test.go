@@ -262,7 +262,7 @@ func TestStream_ReplayFromDBSkipsToolExchangeAndTrims(t *testing.T) {
 	collect(t, events)
 	in := f.fm.Calls()[0].Input
 	joined := ""
-	for _, m := range in {
+	for _, m := range in[1:] { // 跳过 system(system prompt 里举例用了"我帮您查一下")
 		joined += string(m.Role) + ":" + m.Content + "\n"
 	}
 	for _, want := range []string{"user:第一问", "assistant:第一答", "user:第二问"} {
@@ -342,6 +342,19 @@ func TestStream_EmptyMessageIsRejected(t *testing.T) {
 	}
 	if _, _, err := f.svc.Stream(context.Background(), "", 0, "你好"); !errors.Is(err, ErrEmptyUserID) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestSanitizeContent_StripsLeakedToolMarkup(t *testing.T) {
+	raw := "您好。<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"query_faq\">\n<｜｜DSML｜｜ parameter name=\"keyword\" string=\"true\">退款</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls> 以上。"
+	if got := sanitizeContent(raw); got != "您好。 以上。" {
+		t.Errorf("got %q", got)
+	}
+	if got := sanitizeContent("<｜DSML｜ calls><｜DSML｜ invoke name=\"x\">y</｜DSML｜ invoke>"); got != "" {
+		t.Errorf("unterminated markup must be stripped too: %q", got)
+	}
+	if got := sanitizeContent("正常回答 **没问题**"); got != "正常回答 **没问题**" {
+		t.Errorf("plain text must be untouched: %q", got)
 	}
 }
 
