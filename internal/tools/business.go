@@ -28,24 +28,26 @@ func RegisterBusiness(reg *Registry, d *Deps) error {
 	write := Policy{Write: true}
 
 	queryOrder, err := utils.InferTool("query_order",
-		"按订单号查询订单的状态、金额、商品明细和下单时间。用户问订单进度、订单状态、买了什么、花了多少钱、什么时候下的单时调用",
-		func(ctx context.Context, in OrderInput) (OrderOutput, error) {
-			if strings.TrimSpace(in.OrderID) == "" {
-				return OrderOutput{}, errors.New("order_id 不能为空")
+		"按订单号或下单手机号查询订单列表(状态、金额、商品明细、下单时间)。用户问订单进度、订单状态、买了什么、花了多少钱、什么时候下的单,或只报得出手机号时调用。两个参数至少给一个;返回多条时请和用户确认是哪一单;返回空列表就如实说没查到,不要编",
+		func(ctx context.Context, in OrderInput) (OrderListOutput, error) {
+			orderID, phone := strings.TrimSpace(in.OrderID), strings.TrimSpace(in.Phone)
+			if orderID == "" && phone == "" {
+				return OrderListOutput{}, errors.New("order_id 与 phone 至少给一个:都没有就先向用户要")
 			}
-			return newMock("order:" + in.OrderID).order(in.OrderID), nil
+			return orders(orderID, phone), nil
 		})
 	if err != nil {
 		return err
 	}
 
 	queryProduct, err := utils.InferTool("query_product",
-		"按商品名查询商品的价格、库存、规格和评分。用户问某个商品多少钱、有没有货、什么规格时调用",
-		func(ctx context.Context, in ProductInput) (ProductOutput, error) {
-			if strings.TrimSpace(in.ProductName) == "" {
-				return ProductOutput{}, errors.New("product_name 不能为空")
+		"按商品名关键词或分类查询商品列表(名称、价格、库存、规格、评分),最多返回 10 条。用户问某个商品多少钱、有没有货、什么规格时传 name;按品类逛(如 \"运动鞋都有什么\")时传 category。两个参数至少给一个;结果标注 has_more 时引导用户缩小范围,不要硬编一份全店总结",
+		func(ctx context.Context, in ProductInput) (ProductListOutput, error) {
+			name, category := strings.TrimSpace(in.Name), strings.TrimSpace(in.Category)
+			if name == "" && category == "" {
+				return ProductListOutput{}, errors.New("name 与 category 至少给一个")
 			}
-			return newMock("product:" + in.ProductName).product(in.ProductName), nil
+			return products(name, category), nil
 		})
 	if err != nil {
 		return err
@@ -64,13 +66,13 @@ func RegisterBusiness(reg *Registry, d *Deps) error {
 	}
 
 	queryFAQ, err := utils.InferTool("query_faq",
-		"按关键词检索常见问题(退换货、运费、发票、发货时效等平台政策)。用户问平台规则、政策、怎么操作时调用;查不到就如实说没查到,不要编造",
+		"检索平台政策与常见问题(退换货、运费、发票、发货时效、优惠券等)。用户问平台规则、政策、怎么操作时调用;question 传用户的原话,不要改写关键词(工具内部会自己抽关键词逐级放宽);found 为 false 就如实说没查到并建议人工客服,不要编政策",
 		func(ctx context.Context, in FAQInput) (FAQOutput, error) {
-			kw := strings.TrimSpace(in.Keyword)
-			if kw == "" {
-				return FAQOutput{}, errors.New("keyword 不能为空")
+			q := strings.TrimSpace(in.Question)
+			if q == "" {
+				return FAQOutput{}, errors.New("question 不能为空:请传用户的问题原话")
 			}
-			hits, err := d.Repo.SearchFAQ(ctx, kw, 3)
+			hits, err := d.Repo.SearchFAQ(ctx, q, 3)
 			if err != nil {
 				return FAQOutput{}, fmt.Errorf("查询 FAQ 失败: %w", err)
 			}
@@ -88,7 +90,7 @@ func RegisterBusiness(reg *Registry, d *Deps) error {
 	}
 
 	createTicket, err := utils.InferTool("create_ticket",
-		"为用户创建一张人工工单,由人工客服跟进。只有在用户明确要求转人工 / 找人处理 / 投诉,或问题超出自助能力时才调用;description 用一句话概括用户的问题与诉求",
+		"为用户创建一张人工工单,由人工客服跟进——搞不定就体面交接,不要死扛硬答。只有在用户明确要求转人工 / 找人处理 / 投诉,或问题超出自助能力、反复查不到时才调用;description 用一句话概括用户的问题与诉求;创建后把 message 原话告诉用户",
 		func(ctx context.Context, in TicketInput) (TicketOutput, error) {
 			desc := strings.TrimSpace(in.Description)
 			if desc == "" {
@@ -118,7 +120,10 @@ func RegisterBusiness(reg *Registry, d *Deps) error {
 			if err := d.Repo.SetConversationStatus(ctx, convID, store.ConversationStatusHandedOff); err != nil {
 				return TicketOutput{}, fmt.Errorf("更新会话状态失败: %w", err)
 			}
-			return TicketOutput{TicketNo: ticketNo, Status: store.TicketStatusPending, TicketType: in.TicketType, ConversationID: convID}, nil
+			return TicketOutput{
+				TicketNo: ticketNo, Status: store.TicketStatusPending, TicketType: in.TicketType, ConversationID: convID,
+				Message: fmt.Sprintf("已为您创建工单 %s(%s,%s),人工客服会尽快联系您,请保持电话畅通。", ticketNo, in.TicketType, store.TicketStatusPending),
+			}, nil
 		})
 	if err != nil {
 		return err
@@ -152,16 +157,22 @@ func validTicketType(t string) bool {
 
 // 输入 / 输出结构体:tag 决定模型看到的 Schema。
 
+// OrderInput 两个入口都可选、至少给一个:多数用户背不出单号,只会说"用 138 那个手机号买的"。
+// 可选靠 json tag 的 omitempty 表达——eino 的 Schema 推导把没有 omitempty 的字段一律标 required。
 type OrderInput struct {
-	OrderID string `json:"order_id" jsonschema:"required" jsonschema_description:"订单号,例如 1001"`
+	OrderID string `json:"order_id,omitempty" jsonschema_description:"订单号,例如 1001;与 phone 至少给一个,都没给就先向用户要"`
+	Phone   string `json:"phone,omitempty" jsonschema_description:"下单手机号;用户记不清单号时用"`
 }
 
+// ProductInput 接住两种问法:奔着具体商品(name)或按品类逛(category)。
 type ProductInput struct {
-	ProductName string `json:"product_name" jsonschema:"required" jsonschema_description:"商品名或关键词,例如 蓝牙耳机"`
+	Name     string `json:"name,omitempty" jsonschema_description:"商品名关键词,例如 降噪耳机;与 category 至少给一个"`
+	Category string `json:"category,omitempty" jsonschema_description:"商品分类,例如 运动鞋、数码;用户按品类逛时用"`
 }
 
+// FAQInput 只收用户的问题原话,关键词由工具内部抽取。
 type FAQInput struct {
-	Keyword string `json:"keyword" jsonschema:"required" jsonschema_description:"检索关键词,尽量用书面语,例如 退货政策、运费"`
+	Question string `json:"question" jsonschema:"required" jsonschema_description:"用户的问题原话,不要改写"`
 }
 
 type TicketInput struct {
@@ -186,4 +197,21 @@ type TicketOutput struct {
 	Status         string `json:"status"`
 	TicketType     string `json:"ticket_type"`
 	ConversationID int64  `json:"conversation_id"`
+	Message        string `json:"message"` // 可以直接念给用户听的确认话术
+}
+
+// OrderListOutput 是订单列表:按手机号查常挂多单,让模型看到多条自己追问"哪一单";
+// 查无此单给空列表 + 明确说明,别丢 null——结果越含糊模型越容易自由发挥。
+type OrderListOutput struct {
+	Orders  []OrderOutput `json:"orders"`
+	Count   int           `json:"count"`
+	Message string        `json:"message,omitempty"`
+}
+
+// ProductListOutput 最多 10 条;超出截断并用 has_more + message 告诉模型"数据太多,引导用户缩小范围"。
+type ProductListOutput struct {
+	Products []ProductOutput `json:"products"`
+	Count    int             `json:"count"`
+	HasMore  bool            `json:"has_more"`
+	Message  string          `json:"message,omitempty"`
 }

@@ -136,16 +136,28 @@ func runRepoTests(t *testing.T, db *gorm.DB) {
 		if len(many) != 0 { // category 不参与 LIKE
 			t.Fatalf("category must not be searched: %+v", many)
 		}
-		// 退化匹配:较长关键词整词没命中时按两字切分 OR,"发票开具" 能碰到 "发票如何开具"
+		// 逐级放宽:问题原话整句没命中时,按词段、再按两字切分
 		_ = r.CreateFAQ(ctx, &FAQ{Question: "发票如何开具", Answer: "在订单页申请开票", Category: "账务"})
-		fallback, _ := r.SearchFAQ(ctx, "发票开具", 3)
-		if len(fallback) != 1 || fallback[0].Question != "发票如何开具" {
-			t.Fatalf("bigram fallback should hit: %+v", fallback)
+		whole, _ := r.SearchFAQ(ctx, "退货政策是什么", 3)
+		if len(whole) != 1 || whole[0].Question != "退货政策" {
+			t.Fatalf("question should hit via relaxation: %+v", whole)
 		}
-		// 单个两字词不退化,"邮费" 仍然碰不到 "运费怎么算"
-		still, _ := r.SearchFAQ(ctx, "邮费", 3)
-		if len(still) != 0 {
-			t.Fatalf(`"邮费" must still miss: %+v`, still)
+		segs, _ := r.SearchFAQ(ctx, "运费 怎么算", 3) // 整句没命中(多了空格),按词段 OR 命中
+		if len(segs) != 1 || segs[0].Question != "运费怎么算" {
+			t.Fatalf("segment level should hit 运费怎么算: %+v", segs)
+		}
+		bigram, _ := r.SearchFAQ(ctx, "发票怎么开", 3)
+		if len(bigram) != 1 || bigram[0].Question != "发票如何开具" {
+			t.Fatalf("bigram level should hit only 发票如何开具 (stopword 怎么 must not match 运费怎么算): %+v", bigram)
+		}
+		// 真正的同义漏召回在每一级都漏:"邮费" 永远碰不到 "运费怎么算"
+		for _, q := range []string{"邮费", "邮费是多少"} {
+			if miss, _ := r.SearchFAQ(ctx, q, 3); len(miss) != 0 {
+				t.Fatalf("%q must stay a miss: %+v", q, miss)
+			}
+		}
+		if blank, _ := r.SearchFAQ(ctx, "  ", 3); blank != nil {
+			t.Fatalf("blank question: %+v", blank)
 		}
 	})
 

@@ -65,7 +65,7 @@ data: {"…","conversation_id":12,"choices":[],"usage":{"prompt_tokens":…,"com
 data: [DONE]
 ```
 
-- 五个工具:`query_order` / `query_product` / `query_logistics`(演示用 mock,以入参为随机种子、可复现,不接真实系统、不建表)、`query_faq`(SQL LIKE 查 `faq` 表,整词没命中时按两字切分退化匹配)、`create_ticket`(写 `tickets` 表,会话置「已转人工」,写操作不重试)。单轮内最多执行 `TOOL_MAX_PARALLEL`(默认 3)个工具调用,超出标 skipped。
+- 五个工具:`query_order`(订单号或手机号二选一 → 订单列表,查无给空列表 + 说明)、`query_product`(名称关键词或分类二选一 → 最多 10 条,超出截断并注明)、`query_logistics`(订单号 → 物流)——这三个是演示用 mock(以入参为随机种子、可复现,不接真实系统、不建表);`query_faq`(传用户问题原话,SQL LIKE 整句 → 词段 → 两字切分逐级放宽查 `faq` 表,查无返回「未找到」);`create_ticket`(写 `tickets` 表,会话置「已转人工」,出参带一句可念的确认话术,写操作不重试)。单轮内最多执行 `TOOL_MAX_PARALLEL`(默认 3)个工具调用,超出标 skipped。
 - 历史按 token 预算(默认 2000,`HISTORY_TOKEN_BUDGET`)从新到旧保留**完整轮次**;第一轮没跑完(上游失败、客户端断开)不落 assistant 行。
 - 错误:`user_id` / `message` 为空或 JSON 非法 → 400;`conversation_id` 不存在 → 404;DB 不可用 → 503(都在开流之前);首 token 之前上游失败 → 502 JSON;流中途失败 → `data: {"error":…}` 后 `[DONE]`。工具执行失败**不**算请求失败:错误文本回灌给模型,徽章显示 ✗。错误体统一是 OpenAI 风格 `{"error":{"message","type","code"}}`。
 
@@ -99,7 +99,7 @@ curl -s -X POST localhost:8080/api/agent -H 'Content-Type: application/json' \
 |---|---|
 | ① 聊天页问「订单 1001 的物流到哪了」 | 气泡出现 🔧 `query_logistics` ✓ 徽章,基于 mock 物流数据逐字作答(1.7s) |
 | ② 问「退货政策是什么」 | 🔧 `query_faq` ✓,答出「7 天无理由」 |
-| ③ 问「邮费是多少」 | 🔧 `query_faq` ✓,答出运费规则 —— **预期中的漏召回没有在端到端复现**:SQL LIKE 层面对「邮费」确实查不到(单测锁定 `keyword=邮费 → found=false`),但模型在调工具前把关键词改写成了「运费」,function calling 自带了一次隐式查询改写。这正是 ch03 向量检索要解决的那道语义鸿沟,被模型的能力提前补掉了一层;真正暴露缺口的是同义但模型没改写的词,以及同义句式的漏召回 |
+| ③ 问「邮费是多少」 | 🔧 `query_faq` ✓ 但 **found:false**,客服如实答"暂时没查到"并建议人工 —— 漏召回如预期复现。中间有一段弯路:工具参数原来叫 `keyword`,模型会把「邮费」改写成「运费」再查,漏召回被 function calling 的隐式查询改写掩盖了;按课程设计把参数改成"用户的问题原话 `question`"、关键词由工具内部抽取后,模型老老实实传原话,LIKE 对「邮费」三层都碰不到「运费怎么算」。同义的「发票怎么开」则靠两字切分碰到了「发票如何开具」。这就是 ch03 向量检索要解决的那道语义鸿沟 |
 
 **两条真机才发现的事**:
 - 第二轮不绑工具时,DeepSeek 偶尔会把工具调用标记(`<｜DSML｜ calls>…`)当正文吐出来——模型在回灌后仍想再查一次。已做三层兜底:system prompt 写明「工具只会执行一次,拿到结果直接作答」、服务端落库前清掉标记、页面渲染前再清一次。

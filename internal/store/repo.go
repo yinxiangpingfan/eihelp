@@ -108,23 +108,45 @@ func (r *Repo) CreateFAQ(ctx context.Context, f *FAQ) error {
 	return r.db.WithContext(ctx).Create(f).Error
 }
 
-// SearchFAQ 用关键词对 question / answer 做 LIKE,最多 limit 条。关键词不转义,调用方传纯文本。
-// 命中空且关键词较长时,退化为按 2 字切分的 OR 匹配(仍是 SQL LIKE):让"发票开具"能碰到"发票如何开具",
-// 而单字词如"邮费"仍然碰不到"运费怎么算"(验收 3 的预期漏召回保留)。
-func (r *Repo) SearchFAQ(ctx context.Context, keyword string, limit int) ([]*FAQ, error) {
-	keyword = strings.TrimSpace(keyword)
-	if keyword == "" {
+// SearchFAQ 拿用户的问题原话查 FAQ,逐级放宽关键词,哪一级先命中就返回(最多 limit 条):
+//  1. 整句 LIKE;2) 按标点 / 空格切出的词段;3) 每段连续中日韩文字的相邻两字。
+//
+// 仍是 SQL LIKE,不走向量:"发票怎么开" 靠第 3 级碰到"发票如何开具",而"邮费是多少"三级都碰不到"运费怎么算"
+// (验收 3 的预期漏召回,留给向量检索那一章)。关键词不转义,调用方传纯文本。
+func (r *Repo) SearchFAQ(ctx context.Context, question string, limit int) ([]*FAQ, error) {
+	q := strings.TrimSpace(question)
+	if q == "" {
 		return nil, nil
 	}
-	out, err := r.likeFAQ(ctx, []string{keyword}, limit)
-	if err != nil || len(out) > 0 {
-		return out, err
+	for _, terms := range faqTermSets(q) {
+		out, err := r.likeFAQ(ctx, terms, limit)
+		if err != nil {
+			return nil, err
+		}
+		if len(out) > 0 {
+			return out, nil
+		}
 	}
-	grams := cjkBigrams(keyword)
-	if len(grams) <= 1 {
-		return out, nil
+	return nil, nil
+}
+
+// faqTermSets 给出逐级放宽的词组,第 0 级最严。
+func faqTermSets(q string) [][]string {
+	sets := [][]string{{q}}
+	if segs := splitTerms(q); len(segs) > 1 {
+		sets = append(sets, segs)
 	}
-	return r.likeFAQ(ctx, grams, limit)
+	if grams := cjkBigrams(q); len(grams) > 0 && !(len(grams) == 1 && grams[0] == q) {
+		sets = append(sets, grams)
+	}
+	return sets
+}
+
+// splitTerms 按标点、空白和其他非文字字符把问题切成词段。
+func splitTerms(q string) []string {
+	return strings.FieldsFunc(q, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
 }
 
 func (r *Repo) likeFAQ(ctx context.Context, terms []string, limit int) ([]*FAQ, error) {
@@ -146,7 +168,14 @@ func (r *Repo) likeFAQ(ctx context.Context, terms []string, limit int) ([]*FAQ, 
 	return out, nil
 }
 
-// cjkBigrams 取关键词里每段连续中日韩文字的相邻两字组合(最多 6 个),没有 CJK 就返回原词。
+// faqStopwords 是问句里的虚词 / 语气词,拿去 LIKE 只会带来噪声("怎么" 会碰到"运费怎么算")。
+var faqStopwords = map[string]bool{
+	"怎么": true, "怎样": true, "如何": true, "什么": true, "多少": true, "可以": true, "是否": true,
+	"有没有": true, "请问": true, "一下": true, "吗": true, "呢": true, "吧": true, "啊": true, "呀": true,
+	"的": true, "了": true, "是": true, "不": true, "我": true, "我的": true, "你": true, "你们": true, "想": true,
+}
+
+// cjkBigrams 取关键词里每段连续中日韩文字的相邻两字组合(去掉虚词,最多 6 个),没有 CJK 就返回原词。
 func cjkBigrams(keyword string) []string {
 	var grams []string
 	run := []rune{}
@@ -155,7 +184,9 @@ func cjkBigrams(keyword string) []string {
 			grams = append(grams, string(run))
 		}
 		for i := 0; i+1 < len(run) && len(grams) < 6; i++ {
-			grams = append(grams, string(run[i:i+2]))
+			if g := string(run[i : i+2]); !faqStopwords[g] {
+				grams = append(grams, g)
+			}
 		}
 		run = run[:0]
 	}

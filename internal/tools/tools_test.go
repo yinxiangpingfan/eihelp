@@ -18,6 +18,13 @@ import (
 	"github.com/yinxiangpingfan/eihelp/internal/tools"
 )
 
+// 外部测试包里把工具的输出类型拉近,用例正文保持干净。
+type (
+	OrderListOutput   = tools.OrderListOutput
+	ProductListOutput = tools.ProductListOutput
+	TicketOutput      = tools.TicketOutput
+)
+
 // flaky 是一个会先失败 failFirst 次再成功的工具,用来测重试 / 超时策略。
 func flaky(t *testing.T, failFirst int32, sleep time.Duration) (tool.InvokableTool, *atomic.Int32) {
 	t.Helper()
@@ -215,6 +222,29 @@ func TestBusinessTools_AreRegisteredWithSchemas(t *testing.T) {
 			t.Errorf("%s: description must tell the model when to use it", info.Name)
 		}
 	}
+	// 入参契约:订单号 / 手机号都可选;商品名 / 分类都可选;FAQ 收用户问题原话
+	schemas := map[string]string{}
+	for _, info := range infos {
+		js, _ := info.ParamsOneOf.ToJSONSchema()
+		b, _ := json.Marshal(js)
+		schemas[info.Name] = string(b)
+	}
+	for _, k := range []string{`"order_id"`, `"phone"`} {
+		if !strings.Contains(schemas["query_order"], k) {
+			t.Errorf("query_order schema must expose %s: %s", k, schemas["query_order"])
+		}
+	}
+	if strings.Contains(schemas["query_order"], `"required"`) {
+		t.Errorf("query_order: order_id and phone are both optional (at least one): %s", schemas["query_order"])
+	}
+	for _, k := range []string{`"name"`, `"category"`} {
+		if !strings.Contains(schemas["query_product"], k) {
+			t.Errorf("query_product schema must expose %s: %s", k, schemas["query_product"])
+		}
+	}
+	if !strings.Contains(schemas["query_faq"], `"question"`) || strings.Contains(schemas["query_faq"], `"keyword"`) {
+		t.Errorf("query_faq must take the user's question: %s", schemas["query_faq"])
+	}
 	// create_ticket 的 ticket_type 枚举要进 schema,模型才知道只有三个值
 	tl, _, _ := reg.Get("create_ticket")
 	info, _ := tl.Info(context.Background())
@@ -226,6 +256,15 @@ func TestBusinessTools_AreRegisteredWithSchemas(t *testing.T) {
 	if strings.Contains(string(b), "conversation_id") {
 		t.Fatalf("conversation_id must be injected by the backend, not exposed to the model: %s", b)
 	}
+}
+
+func decode[Out any](t *testing.T, out string) Out {
+	t.Helper()
+	var v Out
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		t.Fatalf("tool output is not JSON: %v\n%s", err, out)
+	}
+	return v
 }
 
 func TestMockTools_AreDeterministicPerInput(t *testing.T) {
@@ -243,36 +282,123 @@ func TestMockTools_AreDeterministicPerInput(t *testing.T) {
 	if a == c {
 		t.Fatal("different order_id should return different data")
 	}
-	for name, args := range map[string]string{
-		"query_order": `{"order_id":"1001"}`, "query_product": `{"product_name":"蓝牙耳机"}`,
-	} {
-		out, err := run(t, reg, ctx, name, args)
-		if err != nil || !strings.HasPrefix(out, "{") {
-			t.Errorf("%s: out=%q err=%v", name, out, err)
-		}
+	o1, _ := run(t, reg, ctx, "query_order", `{"order_id":"1001"}`)
+	o1b, _ := run(t, reg, ctx, "query_order", `{"order_id":"1001"}`)
+	o2, _ := run(t, reg, ctx, "query_order", `{"order_id":"1002"}`)
+	if o1 != o1b || o1 == o2 {
+		t.Fatal("query_order must be seeded by its input")
 	}
-	for name := range map[string]string{"query_order": "", "query_product": "", "query_logistics": ""} {
-		if _, err := run(t, reg, ctx, name, `{"order_id":"", "product_name":""}`); err == nil {
+	p1, _ := run(t, reg, ctx, "query_product", `{"name":"降噪耳机"}`)
+	p1b, _ := run(t, reg, ctx, "query_product", `{"name":"降噪耳机"}`)
+	p2, _ := run(t, reg, ctx, "query_product", `{"name":"咖啡机"}`)
+	if p1 != p1b || p1 == p2 {
+		t.Fatal("query_product must be seeded by its input")
+	}
+	// 三个 mock 工具:空参数都要报错
+	for name, args := range map[string]string{
+		"query_order": `{}`, "query_product": `{}`, "query_logistics": `{"order_id":""}`,
+	} {
+		if _, err := run(t, reg, ctx, name, args); err == nil {
 			t.Errorf("%s: empty lookup key must be an error", name)
 		}
 	}
 }
 
-func TestQueryFAQ_LikeHitAndExpectedMiss(t *testing.T) {
+// ---- query_order:订单号或手机号,至少一个;返回订单列表;查无此单返回空列表 + 明确说明 ----
+
+func TestQueryOrder_TwoEntryPointsAndListOutput(t *testing.T) {
 	reg, _ := newBusinessRegistry(t)
 	ctx := context.Background()
-	hit, err := run(t, reg, ctx, "query_faq", `{"keyword":"退货"}`)
-	if err != nil || !strings.Contains(hit, `"found":true`) || !strings.Contains(hit, "退货政策") {
-		t.Fatalf("hit: %s %v", hit, err)
+
+	byID, err := run(t, reg, ctx, "query_order", `{"order_id":"1001"}`)
+	if err != nil {
+		t.Fatal(err)
 	}
-	miss, err := run(t, reg, ctx, "query_faq", `{"keyword":"邮费"}`)
-	if err != nil || !strings.Contains(miss, `"found":false`) || !strings.Contains(miss, "未找到") {
-		t.Fatalf("miss: %s %v", miss, err)
+	l := decode[OrderListOutput](t, byID)
+	if len(l.Orders) != 1 || l.Orders[0].OrderID != "1001" || l.Orders[0].Status == "" || len(l.Orders[0].Items) == 0 || l.Orders[0].Amount <= 0 {
+		t.Fatalf("by order_id: %+v", l)
 	}
-	if _, err := run(t, reg, ctx, "query_faq", `{"keyword":"  "}`); err == nil {
-		t.Fatal("blank keyword must be an error")
+
+	byPhone, err := run(t, reg, ctx, "query_order", `{"phone":"13800138000"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pl := decode[OrderListOutput](t, byPhone)
+	if len(pl.Orders) < 1 || len(pl.Orders) > 3 {
+		t.Fatalf("a phone should map to 1~3 orders: %+v", pl)
+	}
+	for _, o := range pl.Orders {
+		if !strings.HasPrefix(o.BuyerPhone, "138") || strings.Contains(o.BuyerPhone, "13800138000") {
+			t.Errorf("buyer phone must be masked in output: %q", o.BuyerPhone)
+		}
+	}
+
+	out, err := run(t, reg, ctx, "query_order", `{"phone":"123"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := decode[OrderListOutput](t, out); len(l.Orders) != 0 || !strings.Contains(l.Message, "未查询到") {
+		t.Fatalf("malformed phone must yield an empty list with an explicit message: %s", out)
+	}
+	if _, err := run(t, reg, ctx, "query_order", `{}`); err == nil || !strings.Contains(err.Error(), "至少") {
+		t.Fatalf("neither order_id nor phone: %v", err)
 	}
 }
+
+// ---- query_product:名称关键词或分类,至少一个;最多 10 条,超出截断并注明 ----
+
+func TestQueryProduct_TruncatesAtTenWithNote(t *testing.T) {
+	reg, _ := newBusinessRegistry(t)
+	ctx := context.Background()
+	out, err := run(t, reg, ctx, "query_product", `{"category":"运动鞋"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := decode[ProductListOutput](t, out)
+	if len(l.Products) == 0 || len(l.Products) > 10 {
+		t.Fatalf("1~10 products expected: %d", len(l.Products))
+	}
+	if l.HasMore && !strings.Contains(l.Message, "缩小") {
+		t.Fatalf("truncated result must tell the model to narrow down: %s", out)
+	}
+	if !l.HasMore && l.Message != "" {
+		t.Fatalf("no note when nothing was truncated: %s", out)
+	}
+	byName, _ := run(t, reg, ctx, "query_product", `{"name":"降噪耳机"}`)
+	if n := decode[ProductListOutput](t, byName); len(n.Products) == 0 || n.Products[0].Price <= 0 || n.Products[0].Name == "" {
+		t.Fatalf("by name: %s", byName)
+	}
+	if _, err := run(t, reg, ctx, "query_product", `{}`); err == nil || !strings.Contains(err.Error(), "至少") {
+		t.Fatalf("neither name nor category: %v", err)
+	}
+}
+
+// ---- query_faq:传用户问题原话,工具内抽关键词逐级放宽;命中空给明确说明 ----
+
+func TestQueryFAQ_TakesQuestionAndRelaxesKeywords(t *testing.T) {
+	reg, _ := newBusinessRegistry(t)
+	ctx := context.Background()
+	hit, err := run(t, reg, ctx, "query_faq", `{"question":"退货政策是什么"}`)
+	if err != nil || !strings.Contains(hit, `"found":true`) || !strings.Contains(hit, "退货政策") {
+		t.Fatalf("whole question should hit via keyword relaxation: %s %v", hit, err)
+	}
+	invoice, _ := run(t, reg, ctx, "query_faq", `{"question":"发票怎么开"}`)
+	if !strings.Contains(invoice, `"found":true`) || !strings.Contains(invoice, "发票如何开具") {
+		t.Fatalf("synonym-ish wording should hit via bigrams: %s", invoice)
+	}
+	miss, _ := run(t, reg, ctx, "query_faq", `{"question":"邮费是多少"}`)
+	if !strings.Contains(miss, `"found":false`) || !strings.Contains(miss, "未找到") {
+		t.Fatalf("true miss must stay a miss with an explicit message: %s", miss)
+	}
+	if _, err := run(t, reg, ctx, "query_faq", `{"keyword":"退货"}`); err == nil {
+		t.Fatal("old `keyword` param must be rejected: question is required")
+	}
+	if _, err := run(t, reg, ctx, "query_faq", `{"question":"  "}`); err == nil {
+		t.Fatal("blank question must be an error")
+	}
+}
+
+// ---- create_ticket:写库 + 会话转人工 + 一句能直接念给用户听的确认话术 ----
 
 func TestCreateTicket_WritesAndHandsOff(t *testing.T) {
 	reg, repo := newBusinessRegistry(t)
@@ -283,10 +409,14 @@ func TestCreateTicket_WritesAndHandsOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !regexp.MustCompile(`"ticket_no":"TK\d{11}"`).MatchString(out) {
-		t.Fatalf("ticket_no format: %s", out)
+	tk := decode[TicketOutput](t, out)
+	if !regexp.MustCompile(`^TK\d{11}$`).MatchString(tk.TicketNo) {
+		t.Fatalf("ticket_no format: %+v", tk)
 	}
-	got, err := repo.GetTicket(ctx, "TK"+regexp.MustCompile(`TK(\d{11})`).FindStringSubmatch(out)[1])
+	if !strings.Contains(tk.Message, tk.TicketNo) || !strings.Contains(tk.Message, "人工客服") {
+		t.Fatalf("output must carry a confirmation the model can read aloud: %+v", tk)
+	}
+	got, err := repo.GetTicket(ctx, tk.TicketNo)
 	if err != nil || got.ConversationID != conv.ID || got.Status != store.TicketStatusPending || got.TicketType != store.TicketTypeAfterSale {
 		t.Fatalf("ticket in db: %+v %v", got, err)
 	}
@@ -294,9 +424,12 @@ func TestCreateTicket_WritesAndHandsOff(t *testing.T) {
 	if c.Status != store.ConversationStatusHandedOff {
 		t.Fatalf("conversation must be handed off after a ticket: %q", c.Status)
 	}
-	second, _ := run(t, reg, ctx, "create_ticket", `{"description":"再开一张","ticket_type":"咨询"}`)
-	if no := regexp.MustCompile(`TK\d{11}`).FindString(second); !strings.HasSuffix(no, "002") {
-		t.Fatalf("second ticket of the day should be seq 002: %s", second)
+	second := decode[TicketOutput](t, func() string {
+		s, _ := run(t, reg, ctx, "create_ticket", `{"description":"再开一张","ticket_type":"咨询"}`)
+		return s
+	}())
+	if !strings.HasSuffix(second.TicketNo, "002") {
+		t.Fatalf("second ticket of the day should be seq 002: %+v", second)
 	}
 
 	if _, err := run(t, reg, ctx, "create_ticket", `{"description":"x","ticket_type":"乱填"}`); err == nil || !strings.Contains(err.Error(), "ticket_type") {
