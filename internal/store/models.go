@@ -23,24 +23,67 @@ const (
 	TicketTypeAfterSale = "售后"
 	TicketTypeComplaint = "投诉"
 	TicketTypeConsult   = "咨询"
+	TicketTypeRefund    = "退款"
 	TicketStatusPending = "待处理"
 	TicketStatusHandled = "已处理"
 )
 
-// TicketTypes 是工单类型的封闭枚举(与 DDL 的 ENUM 一致)。
+// TicketTypes 是普通建工单允许的封闭枚举(售后/投诉/咨询);退款单由 create-refund 专用写 TicketTypeRefund。
 var TicketTypes = []string{TicketTypeAfterSale, TicketTypeComplaint, TicketTypeConsult}
+
+// AllTicketTypes 是 tickets.ticket_type 在 MySQL ENUM 中的全量值。
+var AllTicketTypes = []string{TicketTypeAfterSale, TicketTypeComplaint, TicketTypeConsult, TicketTypeRefund}
+
+// 工具调用审计来源(tool_audit_logs.tool_source)与状态(tool_audit_logs.status)。
+const (
+	ToolSourceBuiltin = "builtin"
+	ToolSourceMCP     = "mcp"
+
+	ToolAuditStatusSuccess         = "成功"
+	ToolAuditStatusFailed          = "失败"
+	ToolAuditStatusTimeout         = "超时"
+	ToolAuditStatusValidationError = "校验拦下"
+	ToolAuditStatusPermissionDeny  = "权限拒绝"
+)
 
 // Conversation 是会话壳:一通对话的统一身份,messages / tickets 都引用它。
 type Conversation struct {
-	ID        int64     `gorm:"primaryKey;autoIncrement"`
-	UserID    string    `gorm:"column:user_id;type:varchar(64);not null;index"`
-	Status    string    `gorm:"column:status;type:varchar(16);not null;default:'进行中'"`
-	CreatedAt time.Time `gorm:"column:created_at"`
-	UpdatedAt time.Time `gorm:"column:updated_at"`
+	ID               int64     `gorm:"primaryKey;autoIncrement"`
+	UserID           string    `gorm:"column:user_id;type:varchar(64);not null;index"`
+	Status           string    `gorm:"column:status;type:varchar(16);not null;default:'进行中'"`
+	Summary          *string   `gorm:"column:summary;type:text"`
+	SummaryUptoMsgID *int64    `gorm:"column:summary_upto_msg_id"`
+	Layer1FromMsgID  *int64    `gorm:"column:layer1_from_msg_id"`
+	CreatedAt        time.Time `gorm:"column:created_at"`
+	UpdatedAt        time.Time `gorm:"column:updated_at"`
 }
 
 // TableName 让 sqlite 单测和 MySQL 都用同一张表名(gorm 默认会复数成 conversations,这里显式写死以免两边漂移)。
 func (Conversation) TableName() string { return "conversations" }
+
+// ConversationSummary 是 ch07 分段摘要表的一行:一段一行只追加,压完不回头重写。
+type ConversationSummary struct {
+	ID             int64     `gorm:"primaryKey;autoIncrement"`
+	ConversationID int64     `gorm:"column:conversation_id;not null;uniqueIndex:uk_conv_seq,priority:1;index:idx_conv_upto,priority:1"`
+	Seq            int       `gorm:"column:seq;not null;uniqueIndex:uk_conv_seq,priority:2"`
+	FromMsgID      int64     `gorm:"column:from_msg_id;not null"`
+	UptoMsgID      int64     `gorm:"column:upto_msg_id;not null;index:idx_conv_upto,priority:2"`
+	Content        string    `gorm:"column:content;type:text;not null"`
+	CreatedAt      time.Time `gorm:"column:created_at"`
+}
+
+func (ConversationSummary) TableName() string { return "conversation_summaries" }
+
+// ConversationListItem 是侧栏会话列表只读接口的单条记录。
+type ConversationListItem struct {
+	ID               int64     `json:"id"`
+	Status           string    `json:"status"`
+	Preview          string    `json:"preview"`
+	HasSummary       bool      `json:"has_summary"`
+	SummaryUptoMsgID int64     `json:"summary_upto_msg_id,omitempty"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
 
 // Message 是消息流水。ToolCalls 是 assistant 带的工具调用申请单(JSON 文本,nil 表示没有);
 // ToolCallID 是 tool 消息对应的申请单 id,回灌时对号入座。
@@ -79,6 +122,25 @@ type Ticket struct {
 }
 
 func (Ticket) TableName() string { return "tickets" }
+
+// ToolAuditLog 是 ch08 工具调用审计流水:内置和 MCP 工具每次调用落一条,不挂外键。
+type ToolAuditLog struct {
+	ID             int64     `gorm:"primaryKey;autoIncrement" json:"id"`
+	ConversationID *int64    `gorm:"column:conversation_id;index" json:"conversation_id,omitempty"`
+	ToolCallID     *string   `gorm:"column:tool_call_id;type:varchar(64)" json:"tool_call_id,omitempty"`
+	ToolName       string    `gorm:"column:tool_name;type:varchar(128);not null;index" json:"tool_name"`
+	ToolSource     string    `gorm:"column:tool_source;type:varchar(16);not null" json:"tool_source"`
+	MCPServer      *string   `gorm:"column:mcp_server;type:varchar(64)" json:"mcp_server,omitempty"`
+	Arguments      *string   `gorm:"column:arguments;type:json" json:"arguments,omitempty"`
+	ResultSummary  *string   `gorm:"column:result_summary;type:text" json:"result_summary,omitempty"`
+	Status         string    `gorm:"column:status;type:varchar(16);not null;index" json:"status"`
+	ErrorMessage   *string   `gorm:"column:error_message;type:varchar(512)" json:"error_message,omitempty"`
+	RetryCount     int       `gorm:"column:retry_count;not null;default:0" json:"retry_count"`
+	DurationMs     *int      `gorm:"column:duration_ms" json:"duration_ms,omitempty"`
+	CreatedAt      time.Time `gorm:"column:created_at" json:"created_at"`
+}
+
+func (ToolAuditLog) TableName() string { return "tool_audit_logs" }
 
 // SeedFAQs 与 sql/ch02-seed.sql 一致:书面语、问题里不含品类词,
 // 让"退货政策"能命中、"邮费是多少"对不上"运费怎么算"(验收 3 的预期漏召回)。

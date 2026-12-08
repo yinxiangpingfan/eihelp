@@ -1,0 +1,27 @@
+{
+  "meta": {
+    "days": 7,
+    "source": "Langfuse",
+    "generated_at": "2026-12-08 15:05",
+    "window_from": "2026-12-01T07:05:03Z",
+    "window_to": "2026-12-08T07:05:03Z"
+  },
+  "rows": [
+    {
+      "intent": "商品咨询",
+      "count": 4,
+      "tokens": 17467,
+      "avg_tokens": 4366,
+      "share": 0.9247
+    },
+    {
+      "intent": "闲聊",
+      "count": 1,
+      "tokens": 1423,
+      "avg_tokens": 1423,
+      "share": 0.0753
+    }
+  ],
+  "total_tokens": 18890,
+  "total_requests": 5
+}

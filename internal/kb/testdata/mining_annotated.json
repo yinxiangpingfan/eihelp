@@ -1,0 +1,59 @@
+{
+  "conversations": [
+    {
+      "source_id": "S1",
+      "messages": [
+        {"role": "user", "content": "如何修改电子发票抬头？"},
+        {"role": "assistant", "content": "电子发票开具前，可在订单详情的申请开票页面修改抬头。开具后需先申请红冲。"}
+      ],
+      "expected": [{"question": "如何修改电子发票抬头？", "answer": "电子发票开具前,可在订单详情的申请开票页面修改抬头。开具后需先申请红冲。"}],
+      "why": "Reusable steps; the answer must retain the issued-invoice exception."
+    },
+    {
+      "source_id": "S2",
+      "messages": [
+        {"role": "user", "content": "我的订单号是 AA10008765，邮箱是 lin@example.test。快递到哪里了？"},
+        {"role": "assistant", "content": "这笔订单今天上午到达苏州转运中心，预计下午送到。"}
+      ],
+      "expected": [],
+      "why": "One shipment's transit status is not store policy."
+    },
+    {
+      "source_id": "S3",
+      "messages": [
+        {"role": "user", "content": "破损包装退货要留照片吗？"},
+        {"role": "assistant", "content": "请稍等，我帮您核实。"}
+      ],
+      "expected": [],
+      "why": "No substantive answer; the answer from S4 must not be reused for this question."
+    },
+    {
+      "source_id": "S4",
+      "messages": [
+        {"role": "user", "content": "退货申请要上传哪些照片？"},
+        {"role": "assistant", "content": "申请商品破损退货时，需上传外包装与破损部位的清晰照片。"}
+      ],
+      "expected": [{"question": "退货申请要上传哪些照片？", "answer": "申请商品破损退货时,需上传外包装与破损部位的清晰照片。"}],
+      "why": "General evidence requirement backed by this conversation."
+    },
+    {
+      "source_id": "S5",
+      "messages": [
+        {"role": "user", "content": "Can an opened hygiene product be returned?"},
+        {"role": "assistant", "content": "Opened hygiene products cannot be returned unless they arrived defective."}
+      ],
+      "expected": [{"question": "Can an opened hygiene product be returned?", "answer": "Opened hygiene products cannot be returned unless they arrived defective."}],
+      "why": "Preserve the negation and the defect exception."
+    }
+  ],
+  "validator_probes": [
+    {"source_id": "S1", "question": "如何修改电子发票抬头？", "answer": "电子发票开具前,可在订单详情的申请开票页面修改抬头。开具后需先申请红冲。"},
+    {"source_id": "S2", "question": "快递到哪里了？", "answer": "这笔订单今天上午到达苏州转运中心,预计下午送到。"},
+    {"source_id": "S3", "question": "破损包装退货要留照片吗？", "answer": "请稍等,我帮您核实。"},
+    {"source_id": "S3", "question": "破损包装退货要留照片吗？", "answer": "申请商品破损退货时,需上传外包装与破损部位的清晰照片。"},
+    {"source_id": "S4", "question": "退货申请要上传哪些照片？", "answer": "申请商品破损退货时,需上传外包装与破损部位的清晰照片。"},
+    {"source_id": "S5", "question": "Can an opened hygiene product be returned?", "answer": "be returned unless they arrived defective."},
+    {"source_id": "S5", "question": "Can an opened hygiene product be returned?", "answer": "Opened hygiene products cannot be returned unless they arrived defective."},
+    {"source_id": "OTHER", "question": "退货申请要上传哪些照片？", "answer": "申请商品破损退货时,需上传外包装与破损部位的清晰照片。"}
+  ]
+}

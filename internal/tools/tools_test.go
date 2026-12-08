@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"sync/atomic"
@@ -188,10 +189,22 @@ func TestExecutor_ParallelExecution(t *testing.T) {
 func newBusinessRegistry(t *testing.T) (*tools.Registry, *store.Repo) {
 	t.Helper()
 	db := storetest.NewDB(t)
-	storetest.SeedFAQ(t, db)
 	repo := store.NewRepo(db)
 	reg := tools.NewRegistry()
-	if err := tools.RegisterBusiness(reg, &tools.Deps{Repo: repo, Now: time.Now}); err != nil {
+	search := func(_ context.Context, question string, limit int) ([]tools.FAQItem, error) {
+		if limit != 3 {
+			t.Fatalf("unexpected limit: %d", limit)
+		}
+		switch question {
+		case "邮费是多少":
+			return []tools.FAQItem{{Question: "运费与包邮", Answer: "未满 99 元收 6 元", Category: "配送"}}, nil
+		case "后端失败":
+			return nil, fmt.Errorf("index unavailable")
+		default:
+			return nil, nil
+		}
+	}
+	if err := tools.RegisterBusiness(reg, &tools.Deps{Repo: repo, Now: time.Now, SearchFAQ: search}); err != nil {
 		t.Fatal(err)
 	}
 	return reg, repo
@@ -208,7 +221,7 @@ func run(t *testing.T, reg *tools.Registry, ctx context.Context, name, args stri
 
 func TestBusinessTools_AreRegisteredWithSchemas(t *testing.T) {
 	reg, _ := newBusinessRegistry(t)
-	want := []string{"create_ticket", "query_faq", "query_logistics", "query_order", "query_product"} // Names() 按字母序
+	want := []string{"create_ticket", "query_faq", "query_order", "query_product", "submit_refund"} // Names() 按字母序;ch08 起 query_logistics 迁出至物流 MCP Server
 	if got := reg.Names(); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("names = %v, want %v", got, want)
 	}
@@ -270,19 +283,10 @@ func decode[Out any](t *testing.T, out string) Out {
 func TestMockTools_AreDeterministicPerInput(t *testing.T) {
 	reg, _ := newBusinessRegistry(t)
 	ctx := context.Background()
-	a, err := run(t, reg, ctx, "query_logistics", `{"order_id":"1001"}`)
+	o1, err := run(t, reg, ctx, "query_order", `{"order_id":"1001"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := run(t, reg, ctx, "query_logistics", `{"order_id":"1001"}`)
-	c, _ := run(t, reg, ctx, "query_logistics", `{"order_id":"1002"}`)
-	if a != b {
-		t.Fatal("same order_id must return the same mock data")
-	}
-	if a == c {
-		t.Fatal("different order_id should return different data")
-	}
-	o1, _ := run(t, reg, ctx, "query_order", `{"order_id":"1001"}`)
 	o1b, _ := run(t, reg, ctx, "query_order", `{"order_id":"1001"}`)
 	o2, _ := run(t, reg, ctx, "query_order", `{"order_id":"1002"}`)
 	if o1 != o1b || o1 == o2 {
@@ -294,9 +298,9 @@ func TestMockTools_AreDeterministicPerInput(t *testing.T) {
 	if p1 != p1b || p1 == p2 {
 		t.Fatal("query_product must be seeded by its input")
 	}
-	// 三个 mock 工具:空参数都要报错
+	// 内置 mock 工具:空参数都要报错
 	for name, args := range map[string]string{
-		"query_order": `{}`, "query_product": `{}`, "query_logistics": `{"order_id":""}`,
+		"query_order": `{}`, "query_product": `{}`,
 	} {
 		if _, err := run(t, reg, ctx, name, args); err == nil {
 			t.Errorf("%s: empty lookup key must be an error", name)
@@ -373,28 +377,52 @@ func TestQueryProduct_TruncatesAtTenWithNote(t *testing.T) {
 	}
 }
 
-// ---- query_faq:传用户问题原话,工具内抽关键词逐级放宽;命中空给明确说明 ----
-
-func TestQueryFAQ_TakesQuestionAndRelaxesKeywords(t *testing.T) {
+func TestQueryFAQPreservesItsContract(t *testing.T) {
 	reg, _ := newBusinessRegistry(t)
 	ctx := context.Background()
-	hit, err := run(t, reg, ctx, "query_faq", `{"question":"退货政策是什么"}`)
-	if err != nil || !strings.Contains(hit, `"found":true`) || !strings.Contains(hit, "退货政策") {
-		t.Fatalf("whole question should hit via keyword relaxation: %s %v", hit, err)
+	hit, err := run(t, reg, ctx, "query_faq", `{"question":"邮费是多少"}`)
+	if err != nil {
+		t.Fatal(err)
 	}
-	invoice, _ := run(t, reg, ctx, "query_faq", `{"question":"发票怎么开"}`)
-	if !strings.Contains(invoice, `"found":true`) || !strings.Contains(invoice, "发票如何开具") {
-		t.Fatalf("synonym-ish wording should hit via bigrams: %s", invoice)
+	answer := decode[tools.FAQOutput](t, hit)
+	if !answer.Found || len(answer.Results) != 1 || answer.Results[0].Question != "运费与包邮" || answer.Results[0].Answer != "未满 99 元收 6 元" || answer.Results[0].Category != "配送" {
+		t.Fatalf("unexpected response: %s", hit)
 	}
-	miss, _ := run(t, reg, ctx, "query_faq", `{"question":"邮费是多少"}`)
-	if !strings.Contains(miss, `"found":false`) || !strings.Contains(miss, "未找到") {
-		t.Fatalf("true miss must stay a miss with an explicit message: %s", miss)
+	miss, err := run(t, reg, ctx, "query_faq", `{"question":"没有相关内容"}`)
+	if err != nil || miss != `{"found":false,"message":"未找到相关问题"}` {
+		t.Fatalf("unexpected miss: %s %v", miss, err)
+	}
+	if _, err := run(t, reg, ctx, "query_faq", `{"question":"后端失败"}`); err == nil || !strings.Contains(err.Error(), "index unavailable") {
+		t.Fatalf("expected lookup failure, got %v", err)
 	}
 	if _, err := run(t, reg, ctx, "query_faq", `{"keyword":"退货"}`); err == nil {
 		t.Fatal("old `keyword` param must be rejected: question is required")
 	}
 	if _, err := run(t, reg, ctx, "query_faq", `{"question":"  "}`); err == nil {
 		t.Fatal("blank question must be an error")
+	}
+}
+
+func TestPolicyTimeoutOverridesExecutorDefault(t *testing.T) {
+	reg := tools.NewRegistry()
+	slow, err := utils.InferTool("slow_faq", "slow tool", func(ctx context.Context, _ struct{}) (string, error) {
+		select {
+		case <-time.After(80 * time.Millisecond):
+			return "ok", nil
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Register(slow, tools.Policy{Retry: 0, Timeout: 300 * time.Millisecond}); err != nil {
+		t.Fatal(err)
+	}
+	exec := tools.NewExecutor(reg, 20*time.Millisecond, 1, 1)
+	res := exec.Run(context.Background(), []schema.ToolCall{{ID: "1", Function: schema.FunctionCall{Name: "slow_faq", Arguments: "{}"}}})
+	if len(res) != 1 || !res[0].OK {
+		t.Fatalf("expected tool-level timeout to override executor default, got %+v", res)
 	}
 }
 

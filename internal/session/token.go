@@ -34,7 +34,27 @@ func EstimateTokens(s string) int {
 	return cjk + int(math.Ceil(float64(other)/4))
 }
 
-// EstimateMessageTokens 估算一条消息占用:正文 + 固定开销。
+// EstimateMessageTokens 估算一条消息占用:正文 + 工具调用参数 + 工具名 + 固定开销。
+// 全项目裁剪、分层结算、预算判断与日志统计统一收口到这一个入口,口径全局一致。
 func EstimateMessageTokens(m *schema.Message) int {
-	return EstimateTokens(m.Content) + messageOverhead
+	if m == nil {
+		return 0
+	}
+	total := EstimateTokens(m.Content) + messageOverhead
+	if m.ToolName != "" {
+		total += EstimateTokens(m.ToolName)
+	}
+	for _, tc := range m.ToolCalls {
+		total += EstimateTokens(tc.Function.Name) + EstimateTokens(tc.Function.Arguments) + 4
+	}
+	return total
+}
+
+// EstimateMessagesTokens 估算消息列表总 token 数。
+func EstimateMessagesTokens(msgs []*schema.Message) int {
+	total := 0
+	for _, m := range msgs {
+		total += EstimateMessageTokens(m)
+	}
+	return total
 }

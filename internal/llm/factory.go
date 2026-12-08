@@ -32,6 +32,26 @@ func (f *Factory) Extract(ctx context.Context) (model.BaseChatModel, error) {
 	return openai.NewChatModel(ctx, extractConfig(f.cfg))
 }
 
+// Judge 构建评估裁判用的模型(json_object 模式 + temperature=0，避免重跑结论漂移)。
+func (f *Factory) Judge(ctx context.Context) (model.BaseChatModel, error) {
+	return openai.NewChatModel(ctx, judgeConfig(f.cfg))
+}
+
+// Intent 构建意图识别用的模型(json_object 模式;优先用 INTENT_MODEL,为空时回落 LLM_MODEL)。
+func (f *Factory) Intent(ctx context.Context) (model.BaseChatModel, error) {
+	return openai.NewChatModel(ctx, intentConfig(f.cfg))
+}
+
+// Rewrite 构建指代消解与口语归一用的低温度纯文本模型(不带 json_object,降低改写漂移)。
+func (f *Factory) Rewrite(ctx context.Context) (model.BaseChatModel, error) {
+	return openai.NewChatModel(ctx, rewriteConfig(f.cfg))
+}
+
+// Summary 构建后台分段摘要用的模型(json_object 模式 + 低温度;优先用 SUMMARY_MODEL,空则回落 LLM_MODEL)。
+func (f *Factory) Summary(ctx context.Context) (model.BaseChatModel, error) {
+	return openai.NewChatModel(ctx, summaryConfig(f.cfg))
+}
+
 func chatConfig(cfg *config.Config) *openai.ChatModelConfig {
 	c := baseConfig(cfg)
 	c.Temperature = ptr(cfg.ChatTemperature)
@@ -47,13 +67,45 @@ func extractConfig(cfg *config.Config) *openai.ChatModelConfig {
 	return c
 }
 
+func judgeConfig(cfg *config.Config) *openai.ChatModelConfig {
+	c := extractConfig(cfg)
+	c.Temperature = ptr(float32(0))
+	return c
+}
+
+func intentConfig(cfg *config.Config) *openai.ChatModelConfig {
+	c := extractConfig(cfg)
+	if cfg.IntentModel != "" {
+		c.Model = cfg.IntentModel
+	}
+	return c
+}
+
+func rewriteConfig(cfg *config.Config) *openai.ChatModelConfig {
+	c := baseConfig(cfg)
+	c.Temperature = ptr(cfg.ExtractTemperature)
+	return c
+}
+
+func summaryConfig(cfg *config.Config) *openai.ChatModelConfig {
+	c := extractConfig(cfg)
+	if cfg.SummaryModel != "" {
+		c.Model = cfg.SummaryModel
+	}
+	return c
+}
+
 func baseConfig(cfg *config.Config) *openai.ChatModelConfig {
+	maxOut := cfg.MaxOutputTokens
+	if maxOut <= 0 {
+		maxOut = cfg.MaxTokens
+	}
 	c := &openai.ChatModelConfig{
 		APIKey:    cfg.APIKey,
 		BaseURL:   cfg.BaseURL,
 		Model:     cfg.Model,
 		Timeout:   cfg.Timeout,
-		MaxTokens: ptr(cfg.MaxTokens), // 用 MaxTokens 而不是 MaxCompletionTokens:DeepSeek 只认 max_tokens
+		MaxTokens: ptr(maxOut), // 用 MaxTokens 而不是 MaxCompletionTokens:DeepSeek 只认 max_tokens
 	}
 	if len(cfg.ExtraFields) > 0 {
 		c.ExtraFields = cfg.ExtraFields

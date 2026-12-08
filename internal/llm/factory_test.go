@@ -71,6 +71,16 @@ func TestConfigs_PassExtraFieldsThrough(t *testing.T) {
 	}
 }
 
+func TestJudgeConfig_ForcesZeroTemperatureAndJSONObject(t *testing.T) {
+	got := judgeConfig(testConfig())
+	if got.ResponseFormat == nil || got.ResponseFormat.Type != openai.ChatCompletionResponseFormatTypeJSONObject {
+		t.Errorf("judge model must use response_format=json_object, got %+v", got.ResponseFormat)
+	}
+	if got.Temperature == nil || *got.Temperature != 0 {
+		t.Errorf("judge Temperature = %v, want 0", got.Temperature)
+	}
+}
+
 func TestFactory_BuildsWithoutNetwork(t *testing.T) {
 	f := NewFactory(testConfig())
 	ctx := context.Background()
@@ -82,7 +92,46 @@ func TestFactory_BuildsWithoutNetwork(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Extract: %v", err)
 	}
-	if chat == nil || extract == nil || chat == extract {
-		t.Fatalf("want two distinct model instances, got %v %v", chat, extract)
+	judge, err := f.Judge(ctx)
+	if err != nil {
+		t.Fatalf("Judge: %v", err)
+	}
+	if chat == nil || extract == nil || judge == nil || chat == extract || extract == judge {
+		t.Fatalf("want three distinct model instances, got %v %v %v", chat, extract, judge)
+	}
+	intent, err := f.Intent(ctx)
+	if err != nil || intent == nil {
+		t.Fatalf("Intent: %v", err)
+	}
+	rewrite, err := f.Rewrite(ctx)
+	if err != nil || rewrite == nil {
+		t.Fatalf("Rewrite: %v", err)
+	}
+	summary, err := f.Summary(ctx)
+	if err != nil || summary == nil {
+		t.Fatalf("Summary: %v", err)
+	}
+}
+
+func TestIntentAndRewriteConfig(t *testing.T) {
+	cfg := testConfig()
+	if got := intentConfig(cfg); got.Model != "deepseek-chat" || got.ResponseFormat == nil || got.ResponseFormat.Type != openai.ChatCompletionResponseFormatTypeJSONObject {
+		t.Fatalf("intentConfig fallback mismatch: %+v", got)
+	}
+	cfg.IntentModel = "deepseek-v4-pro"
+	if got := intentConfig(cfg); got.Model != "deepseek-v4-pro" {
+		t.Fatalf("intentConfig override mismatch: %q", got.Model)
+	}
+	rw := rewriteConfig(cfg)
+	if rw.ResponseFormat != nil || rw.Temperature == nil || *rw.Temperature != 0.1 {
+		t.Fatalf("rewriteConfig must be plain text + low temperature, got %+v", rw)
+	}
+	sumDefault := summaryConfig(cfg)
+	if sumDefault.Model != "deepseek-chat" || sumDefault.ResponseFormat == nil || sumDefault.ResponseFormat.Type != openai.ChatCompletionResponseFormatTypeJSONObject {
+		t.Fatalf("summaryConfig fallback mismatch: %+v", sumDefault)
+	}
+	cfg.SummaryModel = "deepseek-v4-flash"
+	if got := summaryConfig(cfg); got.Model != "deepseek-v4-flash" {
+		t.Fatalf("summaryConfig override mismatch: %q", got.Model)
 	}
 }

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>知识库审核 · EiHelp</title>
+  <link rel="stylesheet" href="/review.css">
+  <script defer src="/review.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="frame"><strong>EiHelp</strong><span>运营后台</span> · <a href="/rag-eval">RAG 评估</a></div>
+  </header>
+  <main class="frame">
+    <h1>知识库审核</h1>
+    <nav id="filters" aria-label="审核状态">
+      <button type="button" data-status="kept" aria-pressed="true">待审核</button>
+      <button type="button" data-status="pending" aria-pressed="false">待发布</button>
+      <button type="button" data-status="approved" aria-pressed="false">已采纳</button>
+      <button type="button" data-status="rejected" aria-pressed="false">已弃用</button>
+      <button type="button" data-status="discarded" aria-pressed="false">去重丢弃</button>
+    </nav>
+    <div id="actions" class="actions">
+      <output id="selected" class="selected">已选 0 条</output>
+      <button type="button" id="reject" disabled>弃用</button>
+      <button type="button" id="approve" class="primary" disabled>采纳并发布</button>
+    </div>
+    <div id="feedback" class="feedback" hidden>
+      <span id="notice" role="status"></span>
+      <span id="action-error" role="alert"></span>
+      <button type="button" id="show-pending" hidden>查看待发布</button>
+    </div>
+    <section id="results" class="results" aria-label="问答列表" aria-busy="true">
+      <table id="review-table" role="table" hidden>
+        <thead role="rowgroup">
+          <tr role="row">
+            <th id="select-column" class="select-cell" scope="col" role="columnheader">
+              <input id="select-page" type="checkbox" aria-label="选择本页问答" disabled>
+            </th>
+            <th class="question" scope="col" role="columnheader">问题</th>
+            <th class="answer" scope="col" role="columnheader">答案</th>
+            <th class="source" scope="col" role="columnheader">来源</th>
+            <th class="state" scope="col" role="columnheader">状态</th>
+          </tr>
+        </thead>
+        <tbody id="rows" role="rowgroup"></tbody>
+      </table>
+      <div id="list-state" class="list-state">
+        <span id="list-message" role="status">正在加载问答…</span>
+        <button type="button" id="retry-list" hidden>重新加载</button>
+      </div>
+      <noscript><p class="list-state">需要启用 JavaScript 才能审核问答。</p></noscript>
+    </section>
+    <footer aria-label="问答分页">
+      <span id="range" class="range"></span>
+      <div class="pager">
+        <button type="button" id="previous" disabled>上一页</button>
+        <span id="page-number">第 1 页</span>
+        <button type="button" id="next" disabled>下一页</button>
+      </div>
+    </footer>
+  </main>
+  <template id="review-row">
+    <tr role="row">
+      <td class="select-cell" role="cell"><input type="checkbox"></td>
+      <td class="question" role="cell"><span class="field-label" aria-hidden="true">问题</span><div data-question></div></td>
+      <td class="answer" role="cell"><span class="field-label" aria-hidden="true">答案</span><div data-answer></div></td>
+      <td class="source" role="cell"><span class="field-label" aria-hidden="true">来源</span><div data-source></div><div class="muted" data-batch></div></td>
+      <td class="state" role="cell"><span class="field-label" aria-hidden="true">状态</span><div data-state></div></td>
+    </tr>
+  </template>
+</body>
+</html>

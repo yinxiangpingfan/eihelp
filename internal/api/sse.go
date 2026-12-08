@@ -80,6 +80,24 @@ func (s *SSEWriter) ToolStatus(st ToolStatus) error {
 	return s.writeRaw(jsonString(ToolStatusFrame{ToolStatus: st}))
 }
 
+// Citations 推扩展帧:知识检索编号来源映射,给页面点角标看原文用。
+func (s *SSEWriter) Citations(items []Citation) error {
+	return s.writeRaw(jsonString(CitationsFrame{Citations: items}))
+}
+
+// Actions 推扩展帧:向前端下发独立交互按钮/表单建议(转人工 / 建工单 / 退款表单)。
+func (s *SSEWriter) Actions(items []SuggestedAction) error {
+	return s.writeRaw(jsonString(ActionsFrame{Actions: items}))
+}
+
+// Interrupt 推中断暂停帧(如订单选择器),并写 [DONE] 结束本次流(不发 done 帧,等前端调 /api/actions/resume 续跑)。
+func (s *SSEWriter) Interrupt(p InterruptPayload) error {
+	if err := s.writeRaw(jsonString(InterruptFrame{Interrupt: p})); err != nil {
+		return err
+	}
+	return s.writeRaw("[DONE]")
+}
+
 // Done 写末帧(choices 为空数组 + usage + conversation_id)和 [DONE]。
 func (s *SSEWriter) Done(conversationID int64, usage *Usage) error {
 	if err := s.write(Chunk{

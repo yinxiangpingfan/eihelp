@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>EiHelp · 飞轮待审队列</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --fg: #1f2328; --muted: #656d76; --line: #e5e7eb;
+    --brand: #2563eb; --ok: #15803d; --ok-bg: #edf7ed;
+    --warn: #b45309; --warn-bg: #fef3c7;
+    --err: #c62828; --err-bg: #fdecea;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  header {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 14px 24px; background: var(--panel); border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; z-index: 10;
+  }
+  header h1 { margin: 0; font-size: 18px; }
+  header .sub { font-size: 12px; color: var(--muted); }
+  nav { display: flex; gap: 8px; }
+  .nav-link {
+    padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: #fff;
+    color: var(--fg); text-decoration: none; font-size: 13px;
+  }
+  .nav-link.active { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .wrap { max-width: 1080px; margin: 20px auto 60px; padding: 0 20px; }
+  .toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px;
+  }
+  .tabs { display: flex; gap: 6px; }
+  .tab {
+    padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: #fff;
+    cursor: pointer; font-size: 13px; color: var(--fg);
+  }
+  .tab.active { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .actions { display: flex; align-items: center; gap: 10px; }
+  .pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--warn-bg); color: var(--warn); }
+  .btn {
+    padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: #fff;
+    color: var(--fg); cursor: pointer; font-size: 13px;
+  }
+  .btn.primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .btn.ok { background: var(--ok); color: #fff; border-color: var(--ok); }
+  .btn.danger { background: #fff; color: var(--err); border-color: #f5c6c0; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .banner {
+    display: none; margin-bottom: 14px; padding: 10px 14px; border-radius: 10px; font-size: 13px;
+    border: 1px solid var(--line); background: #fff;
+  }
+  .banner.show { display: block; }
+  .banner.ok { background: var(--ok-bg); color: var(--ok); border-color: #c8e6c9; }
+  .banner.err { background: var(--err-bg); color: var(--err); border-color: #f5c6c0; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    margin-bottom: 12px; overflow: hidden;
+  }
+  .row-head {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+    padding: 14px 16px; cursor: pointer;
+  }
+  .row-head:hover { background: #fafbfc; }
+  .q-title { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+  .q-sugg { font-size: 13px; color: var(--muted); margin: 0; white-space: pre-wrap; }
+  .badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: #f8fafc; }
+  .badge.count { background: #eff6ff; color: var(--brand); border-color: #bfdbfe; font-weight: 600; }
+  .badge.st-待审 { background: var(--warn-bg); color: var(--warn); border-color: #fde68a; }
+  .badge.st-通过 { background: var(--ok-bg); color: var(--ok); border-color: #bbf7d0; }
+  .badge.st-驳回 { background: #f3f4f6; color: var(--muted); }
+  .detail {
+    display: none; border-top: 1px solid var(--line); background: #fafbfc; padding: 16px;
+  }
+  .detail.open { display: block; }
+  .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 820px) { .detail-grid { grid-template-columns: 1fr; } }
+  .panel-box { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .panel-box h3 { margin: 0 0 10px; font-size: 14px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
+  .field input, .field textarea {
+    width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+    font: inherit; font-size: 13.5px;
+  }
+  .field textarea { min-height: 110px; resize: vertical; }
+  .review-ops { display: flex; gap: 8px; margin-top: 12px; }
+  .raw-item { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; background: #fff; }
+  .raw-q { font-weight: 600; margin-bottom: 4px; }
+  .raw-meta { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .snap-empty { font-size: 12px; padding: 6px 10px; border-radius: 6px; background: var(--err-bg); color: var(--err); }
+  .snap-null { font-size: 12px; padding: 6px 10px; border-radius: 6px; background: #f3f4f6; color: var(--muted); }
+  .chunk { border-left: 3px solid var(--brand); background: #f8fafc; padding: 7px 10px; border-radius: 0 6px 6px 0; margin-top: 6px; font-size: 12.5px; }
+  .chunk-head { display: flex; justify-content: space-between; color: var(--muted); font-size: 11.5px; margin-bottom: 3px; }
+  .empty { text-align: center; color: var(--muted); padding: 48px 16px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>飞轮待审队列</h1>
+    <div class="sub">低置信度问题标准化去重 · 审核通过即写入知识库与 Milvus</div>
+  </div>
+  <nav>
+    <a class="nav-link" href="/">智能客服</a>
+    <a class="nav-link active" href="/review">待审队列</a>
+    <a class="nav-link" href="/observability">观测与成本</a>
+  </nav>
+</header>
+
+<div class="wrap">
+  <div id="banner" class="banner"></div>
+
+  <div class="toolbar">
+    <div class="tabs" id="statusTabs">
+      <button class="tab active" data-status="待审">待审</button>
+      <button class="tab" data-status="通过">已通过</button>
+      <button class="tab" data-status="驳回">已驳回</button>
+      <button class="tab" data-status="">全部</button>
+    </div>
+    <div class="actions">
+      <span class="pill" id="unmatchedPill">未归并池：加载中…</span>
+      <button class="btn primary" id="runFlywheelBtn">⚡ 立即归并</button>
+      <button class="btn" id="refreshBtn">刷新</button>
+    </div>
+  </div>
+
+  <div id="list"></div>
+</div>
+
+<script>
+(() => {
+  let currentStatus = '待审';
+  const listEl = document.getElementById('list');
+  const bannerEl = document.getElementById('banner');
+  const unmatchedPill = document.getElementById('unmatchedPill');
+  const runBtn = document.getElementById('runFlywheelBtn');
+  const refreshBtn = document.getElementById('refreshBtn');
+
+  const sourceLabel = {
+    retrieval_low_conf: '检索置信度低',
+    self_check: '语义自评不足',
+    user_feedback: '用户点踩 👎',
+  };
+
+  function showBanner(msg, kind) {
+    bannerEl.textContent = msg;
+    bannerEl.className = 'banner show ' + (kind || '');
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function fmtTime(iso) {
+    if (!iso) return '';
+    try { return new Date(iso).toLocaleString('zh-CN', { hour12: false }); } catch (_) { return iso; }
+  }
+
+  async function loadQueue() {
+    listEl.innerHTML = '<div class="empty">加载中…</div>';
+    try {
+      const qs = currentStatus ? ('?status=' + encodeURIComponent(currentStatus)) : '';
+      const res = await fetch('/api/review/queue' + qs);
+      const data = await res.json();
+      if (!res.ok) throw new Error((data.error && data.error.message) || ('HTTP ' + res.status));
+      const unmatched = Number(data.unmatched_count || 0);
+      unmatchedPill.textContent = '未归并原话：' + unmatched + ' 条';
+      renderList(data.items || []);
+    } catch (err) {
+      listEl.innerHTML = '<div class="empty">加载失败：' + esc(err.message) + '</div>';
+    }
+  }
+
+  function renderList(items) {
+    if (!items.length) {
+      listEl.innerHTML = '<div class="empty">当前筛选条件下暂无缺口记录。若未归并原话 > 0，可点击右上角「⚡ 立即归并」。</div>';
+      return;
+    }
+    listEl.innerHTML = '';
+    for (const it of items) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.dataset.id = it.id;
+
+      const head = document.createElement('div');
+      head.className = 'row-head';
+      head.innerHTML = `
+        <div style="flex:1;min-width:0">
+          <div class="badges">
+            <span class="badge">#${it.id}</span>
+            <span class="badge count">出现 ${it.occurrence_count} 次</span>
+            <span class="badge st-${esc(it.review_status)}">${esc(it.review_status)}</span>
+            <span style="font-size:12px;color:var(--muted)">${esc(fmtTime(it.created_at))}</span>
+          </div>
+          <div class="q-title">${esc(it.normalized_question)}</div>
+          <p class="q-sugg">示例答案：${esc(it.approved_answer || it.ai_suggested_answer || '（暂无）')}</p>
+        </div>
+        <button class="btn toggle-btn" type="button">展开详情</button>
+      `;
+
+      const detail = document.createElement('div');
+      detail.className = 'detail';
+      let loaded = false;
+
+      head.addEventListener('click', async () => {
+        const willOpen = !detail.classList.contains('open');
+        detail.classList.toggle('open', willOpen);
+        head.querySelector('.toggle-btn').textContent = willOpen ? '收起详情' : '展开详情';
+        if (willOpen && !loaded) {
+          loaded = true;
+          await loadDetail(it.id, detail);
+        }
+      });
+
+      card.appendChild(head);
+      card.appendChild(detail);
+      listEl.appendChild(card);
+    }
+  }
+
+  async function loadDetail(id, container) {
+    container.innerHTML = '<div style="color:var(--muted)">正在加载归并原话与召回快照…</div>';
+    try {
+      const res = await fetch('/api/review/' + id);
+      const data = await res.json();
+      if (!res.ok) throw new Error((data.error && data.error.message) || ('HTTP ' + res.status));
+      renderDetail(data.item, data.raws || [], container);
+    } catch (err) {
+      container.innerHTML = '<div style="color:var(--err)">加载详情失败：' + esc(err.message) + '</div>';
+    }
+  }
+
+  function renderDetail(item, raws, container) {
+    const isPending = item.review_status === '待审';
+    const rawsHTML = raws.length ? raws.map((r) => {
+      let snapHTML = '';
+      if (r.retrieved_chunks === null || r.retrieved_chunks === undefined) {
+        snapHTML = '<div class="snap-null">未走知识检索（闲聊/业务工具或非当轮快照，无召回片段）</div>';
+      } else if (Array.isArray(r.retrieved_chunks) && r.retrieved_chunks.length === 0) {
+        snapHTML = '<div class="snap-empty">⚠ 已走知识检索但 0 命中（强知识缺口信号）</div>';
+      } else if (Array.isArray(r.retrieved_chunks)) {
+        snapHTML = r.retrieved_chunks.map((c, idx) => `
+          <div class="chunk">
+            <div class="chunk-head">
+              <span>Top${idx + 1} · ${esc(c.section_path || '未分类')}</span>
+              <span>rerank=${Number(c.rerank_score || 0).toFixed(3)}</span>
+            </div>
+            <div><strong>${esc(c.question)}</strong>：${esc(c.answer)}</div>
+          </div>
+        `).join('');
+      }
+      return `
+        <div class="raw-item">
+          <div class="raw-q">「${esc(r.raw_question)}」</div>
+          <div class="raw-meta">
+            入口：${esc(sourceLabel[r.source] || r.source)}
+            ${r.conversation_id ? (' · 会话 #' + r.conversation_id) : ''}
+            · ${esc(fmtTime(r.created_at))}
+            ${r.reason ? ('<br>判定原因：' + esc(r.reason)) : ''}
+          </div>
+          ${snapHTML}
+        </div>
+      `;
+    }).join('') : '<div style="color:var(--muted)">暂无归并原话</div>';
+
+    container.innerHTML = `
+      <div class="detail-grid">
+        <div class="panel-box">
+          <h3>归并的用户原话与召回快照（${raws.length} 条）</h3>
+          ${rawsHTML}
+        </div>
+        <div class="panel-box">
+          <h3>审核与写回知识库</h3>
+          <div class="field">
+            <label>标准问题（入库 FAQ 标题）</label>
+            <input type="text" class="norm-input" value="${esc(item.normalized_question)}" ${isPending ? '' : 'disabled'} />
+          </div>
+          <div class="field">
+            <label>核准答案（通过后将同步写入 knowledge_chunks 并向量化入 Milvus）</label>
+            <textarea class="ans-input" ${isPending ? '' : 'disabled'}>${esc(item.approved_answer || item.ai_suggested_answer || '')}</textarea>
+          </div>
+          <div class="review-ops">
+            ${isPending ? `
+              <button class="btn ok approve-btn" type="button">✓ 通过并写入知识库</button>
+              <button class="btn danger reject-btn" type="button">✗ 驳回</button>
+            ` : `<span class="badge st-${esc(item.review_status)}">已终审：${esc(item.review_status)}</span>`}
+          </div>
+          <div class="op-msg" style="margin-top:8px;font-size:12.5px"></div>
+        </div>
+      </div>
+    `;
+
+    if (isPending) {
+      const approveBtn = container.querySelector('.approve-btn');
+      const rejectBtn = container.querySelector('.reject-btn');
+      const normInput = container.querySelector('.norm-input');
+      const ansInput = container.querySelector('.ans-input');
+      const opMsg = container.querySelector('.op-msg');
+
+      approveBtn.addEventListener('click', async () => {
+        const answer = ansInput.value.trim();
+        if (!answer) {
+          opMsg.style.color = 'var(--err)';
+          opMsg.textContent = '请填写核准答案后再通过。';
+          return;
+        }
+        approveBtn.disabled = true;
+        rejectBtn.disabled = true;
+        opMsg.style.color = 'var(--muted)';
+        opMsg.textContent = '正在写入知识库并同步向量化入 Milvus…';
+        try {
+          const res = await fetch('/api/review/' + item.id + '/approve', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              approved_answer: answer,
+              normalized_question: normInput.value.trim(),
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error((data.error && data.error.message) || ('HTTP ' + res.status));
+          showBanner('缺口 #' + item.id + ' 已审核通过并写入知识库（chunk_ids=' + (data.chunk_ids || []).join(',') + '），现在去聊天页再问同类问题即可答对！', 'ok');
+          await loadQueue();
+        } catch (err) {
+          approveBtn.disabled = false;
+          rejectBtn.disabled = false;
+          opMsg.style.color = 'var(--err)';
+          opMsg.textContent = '审核通过失败：' + err.message;
+        }
+      });
+
+      rejectBtn.addEventListener('click', async () => {
+        approveBtn.disabled = true;
+        rejectBtn.disabled = true;
+        try {
+          const res = await fetch('/api/review/' + item.id + '/reject', { method: 'POST' });
+          const data = await res.json();
+          if (!res.ok) throw new Error((data.error && data.error.message) || ('HTTP ' + res.status));
+          showBanner('缺口 #' + item.id + ' 已驳回（终审，后续同类仅累加计数不复活）。', 'ok');
+          await loadQueue();
+        } catch (err) {
+          approveBtn.disabled = false;
+          rejectBtn.disabled = false;
+          opMsg.style.color = 'var(--err)';
+          opMsg.textContent = '驳回失败：' + err.message;
+        }
+      });
+    }
+  }
+
+  document.getElementById('statusTabs').addEventListener('click', (e) => {
+    const btn = e.target.closest('.tab');
+    if (!btn) return;
+    document.querySelectorAll('#statusTabs .tab').forEach((t) => t.classList.remove('active'));
+    btn.classList.add('active');
+    currentStatus = btn.dataset.status;
+    loadQueue();
+  });
+
+  runBtn.addEventListener('click', async () => {
+    runBtn.disabled = true;
+    showBanner('正在运行飞轮标准化与语义查重（串行逐条处理未归并问题）…', '');
+    try {
+      const res = await fetch('/api/review/run', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error((data.error && data.error.message) || ('HTTP ' + res.status));
+      const s = data.stats || {};
+      showBanner(`飞轮归并完成：处理 ${s.processed || 0} 条（新建缺口 ${s.created || 0}，归并 ${s.merged || 0}，跳过待重试 ${s.skipped || 0}）。`, 'ok');
+      await loadQueue();
+    } catch (err) {
+      showBanner('飞轮归并失败：' + err.message, 'err');
+    } finally {
+      runBtn.disabled = false;
+    }
+  });
+
+  refreshBtn.addEventListener('click', loadQueue);
+  loadQueue();
+})();
+</script>
+</body>
+</html>

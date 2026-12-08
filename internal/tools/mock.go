@@ -30,9 +30,6 @@ func (m *mock) amount(min, max float64) float64 {
 var (
 	orderStatuses = []string{"待发货", "已发货", "已签收", "已完成", "已取消"}
 	productNames  = []string{"蓝牙耳机 Pro", "无线充电器", "机械键盘 87 键", "便携咖啡机", "羽绒冲锋衣", "智能台灯", "运动鞋", "降噪耳机", "电动牙刷", "空气炸锅"}
-	carriers      = []string{"顺丰速运", "中通快递", "圆通速递", "京东物流"}
-	logiStatuses  = []string{"已揽收", "运输中", "派送中", "已签收"}
-	cities        = []string{"深圳", "广州", "杭州", "上海", "南京", "武汉", "北京", "成都"}
 	productAdjs   = []string{"经典款", "升级款", "青春版", "旗舰版"}
 	colors        = []string{"黑色", "白色", "深蓝", "浅灰"}
 )
@@ -77,15 +74,32 @@ func (m *mock) order(orderID, buyerPhone string) OrderOutput {
 	items := productNames[m.rng.Intn(len(productNames))]
 	qty := 1 + m.rng.Intn(2)
 	price := m.amount(29.9, 699)
+	// 演示单 1001 / 2002 固定为近期有效订单状态(1001 在七天无理由签收期内),保证文档与端到端退款演示可稳定复现。
+	switch orderID {
+	case "1001":
+		created = now.Add(-48 * time.Hour)
+		status = "已签收"
+	case "2002":
+		created = now.Add(-24 * time.Hour)
+		status = "已发货"
+	}
 	return OrderOutput{
 		OrderID:    orderID,
 		BuyerPhone: buyerPhone,
 		Status:     status,
 		Amount:     float64(qty) * price,
 		Items:      []OrderItem{{Name: items, Qty: qty, Price: price}},
+		TrackingNo: trackingNoForOrder(orderID),
 		CreatedAt:  created.Format(time.DateTime),
 		PaidAt:     created.Add(5 * time.Minute).Format(time.DateTime),
 	}
+}
+
+// trackingNoForOrder 按订单号确定性生成形如 SFxxxxxxxxxxxx 的物流单号,
+// 供内置 query_order 返回后交给物流 MCP Server 的 query_logistics(tracking_no) 查询。
+func trackingNoForOrder(orderID string) string {
+	lm := newMock("logistics:" + orderID)
+	return fmt.Sprintf("SF%012d", lm.seed%1e12)
 }
 
 // products 是商品系统的 mock:名称关键词命中 1~4 件,分类命中 6~14 件(常超过 10 条上限,用来演示截断)。
@@ -118,51 +132,6 @@ func products(name, category string) ProductListOutput {
 	return out
 }
 
-// carrierPrefix 让运单号前缀和快递公司对得上(顺丰 SF / 中通 ZT / 圆通 YT / 京东 JD),免得模型替 mock 数据的不一致操心。
-var carrierPrefix = map[string]string{"顺丰速运": "SF", "中通快递": "ZT", "圆通速递": "YT", "京东物流": "JD"}
-
-func (m *mock) logistics(orderID string) LogisticsOutput {
-	now := time.Now()
-	carrier := m.pick(carriers)
-	status := m.pick(logiStatuses)
-	nodes := []LogisticsNode{}
-	// 时间线:从发货到现在,2~4 个节点
-	n := 2 + m.rng.Intn(3)
-	origin, cur := m.pick(cities), m.pick(cities)
-	for i := 0; i < n; i++ {
-		at := now.Add(-time.Duration(n-i) * 12 * time.Hour)
-		where := origin
-		if i > 0 {
-			where = m.pick(cities)
-		}
-		desc := "快件已到达 " + where + "转运中心"
-		if i == 0 {
-			desc = "商家已发货,快递员已揽收(" + carrier + ")"
-		}
-		if i == n-1 {
-			where = cur
-			switch status {
-			case "已签收":
-				desc = "已签收,签收人:本人或代收点"
-			case "派送中":
-				desc = "快递员正在派送,请保持电话畅通"
-			default:
-				desc = "快件已到达 " + where + ",正在发往目的地"
-			}
-		}
-		nodes = append(nodes, LogisticsNode{Time: at.Format(time.DateTime), Location: where, Description: desc})
-	}
-	return LogisticsOutput{
-		OrderID:       orderID,
-		Carrier:       carrier,
-		TrackingNo:    carrierPrefix[carrier] + strconv.FormatUint(m.seed%1e12, 10),
-		Status:        status,
-		CurrentCity:   cur,
-		EstimatedTime: now.Add(time.Duration(m.rng.Intn(72)) * time.Hour).Format("2006-01-02 15:04"),
-		Nodes:         nodes,
-	}
-}
-
 func (m *mock) product(name string) ProductOutput {
 	price := m.amount(19.9, 1299)
 	return ProductOutput{
@@ -189,6 +158,7 @@ type OrderOutput struct {
 	Status     string      `json:"status"`
 	Amount     float64     `json:"amount"`
 	Items      []OrderItem `json:"items"`
+	TrackingNo string      `json:"tracking_no,omitempty"` // ch08: 物流单号(形如 SF 开头),供物流 MCP query_logistics 使用
 	CreatedAt  string      `json:"created_at"`
 	PaidAt     string      `json:"paid_at"`
 }

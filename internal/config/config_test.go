@@ -14,6 +14,19 @@ var allKeys = []string{
 	"LLM_TIMEOUT_SECONDS", "CHAT_TEMPERATURE", "EXTRACT_TEMPERATURE",
 	"MAX_TOKENS", "HISTORY_TOKEN_BUDGET", "SHOP_NAME", "AGENT_NAME", "PORT",
 	"MYSQL_DSN", "TOOL_TIMEOUT_SECONDS", "TOOL_MAX_PARALLEL",
+	"EMBED_BASE_URL", "EMBED_API_KEY", "MILVUS_ADDRESS", "FAQ_MIN_SCORE",
+	"RERANK_BASE_URL", "RERANK_API_KEY", "RERANK_MODEL",
+	"RECALL_TOP_K", "RERANK_TOP_K", "RERANK_MIN_SCORE", "SUBQUERY_SPLIT", "FAQ_TOOL_TIMEOUT_SECONDS",
+	"MAX_AGENT_STEPS",
+	"INTENT_MODEL", "INTENT_SMALL_MODEL", "INTENT_MODE", "INTENT_CONF_THRESHOLD",
+	"MODEL_CONTEXT_WINDOW", "MAX_OUTPUT_TOKENS", "MAX_USER_INPUT_TOKENS",
+	"TOOL_RESULT_MAX_TOKENS", "CONTEXT_TARGET_TURNS", "LAYER1_RATIO",
+	"LAYER2_REPLY_MAX_CHARS", "LAYER2_TOOL_MAX_CHARS", "SUMMARY_INJECT_SEGMENTS",
+	"SUMMARY_MODEL", "LOG_FILE",
+	"MCP_LOGISTICS_URL", "MCP_AFTERSALES_URL", "TOOL_DEFAULT_TIMEOUT",
+	"MCP_TOOL_TIMEOUT", "TOOL_MAX_RETRIES", "DEMO_TICKET_DELAY_SECONDS",
+	"LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_BASE_URL",
+	"EVIDENCE_CONFIDENCE_THRESHOLD",
 }
 
 // clearEnv 把所有相关变量置空(空串等价于未设置),避免开发机上的真实 .env / shell 变量串进测试。
@@ -59,14 +72,45 @@ func TestLoad_Defaults(t *testing.T) {
 		Timeout:            120 * time.Second,
 		ChatTemperature:    0.7,
 		ExtractTemperature: 0.1,
-		MaxTokens:          1024,
-		HistoryTokenBudget: 2000,
-		ShopName:           "喵喵优选",
-		AgentName:          "小喵",
-		Port:               "8080",
-		MySQLDSN:           "root:eihelp@tcp(127.0.0.1:3307)/eihelp?charset=utf8mb4&parseTime=True&loc=Local",
-		ToolTimeout:        5 * time.Second,
-		ToolMaxParallel:    3,
+		MaxTokens:             4000,
+		HistoryTokenBudget:    2000,
+		ShopName:              "喵喵优选",
+		AgentName:             "小喵",
+		Port:                  "8080",
+		MySQLDSN:              "root:eihelp@tcp(127.0.0.1:3307)/eihelp?charset=utf8mb4&parseTime=True&loc=Local",
+		ToolTimeout:           5 * time.Second,
+		ToolMaxParallel:       3,
+		EmbedBaseURL:          "https://api.siliconflow.cn/v1",
+		MilvusAddress:         "127.0.0.1:19530",
+		FAQMinScore:           0.46,
+		RerankBaseURL:         "https://api.siliconflow.cn/v1",
+		RerankModel:           "BAAI/bge-reranker-v2-m3",
+		RecallTopK:            50,
+		RerankTopK:            10,
+		RerankMinScore:        0.3,
+		SubquerySplit:         true,
+		FAQToolTimeout:        30 * time.Second,
+		MaxAgentSteps:         6,
+		IntentMode:            "accuracy",
+		IntentConfThreshold:   0.6,
+		ModelContextWindow:    0,
+		MaxOutputTokens:       4000,
+		MaxUserInputTokens:    4000,
+		ToolResultMaxTokens:   2000,
+		ContextTargetTurns:    30,
+		Layer1Ratio:           0.7,
+		Layer2ReplyMaxChars:   80,
+		Layer2ToolMaxChars:    200,
+		SummaryInjectSegments: 3,
+		SummaryModel:          "",
+		LogFile:               "log/app.log",
+		MCPLogisticsURL:       "http://127.0.0.1:8101/mcp",
+		MCPAftersalesURL:      "http://127.0.0.1:8102/mcp",
+		ToolDefaultTimeout:          5 * time.Second,
+		MCPToolTimeout:              10 * time.Second,
+		ToolMaxRetries:              2,
+		DemoTicketDelay:             0,
+		EvidenceConfidenceThreshold: 0.25,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("defaults mismatch\n got: %+v\nwant: %+v", got, want)
@@ -132,6 +176,30 @@ func TestLoad_InvalidValues(t *testing.T) {
 		{"LLM_EXTRA_JSON", `{broken`, "LLM_EXTRA_JSON"},
 		{"TOOL_TIMEOUT_SECONDS", "0", "TOOL_TIMEOUT_SECONDS"},
 		{"TOOL_MAX_PARALLEL", "0", "TOOL_MAX_PARALLEL"},
+		{"RECALL_TOP_K", "0", "RECALL_TOP_K"},
+		{"RERANK_TOP_K", "0", "RERANK_TOP_K"},
+		{"RERANK_MIN_SCORE", "1.5", "RERANK_MIN_SCORE"},
+		{"SUBQUERY_SPLIT", "maybe", "SUBQUERY_SPLIT"},
+		{"FAQ_TOOL_TIMEOUT_SECONDS", "0", "FAQ_TOOL_TIMEOUT_SECONDS"},
+		{"MAX_AGENT_STEPS", "0", "MAX_AGENT_STEPS"},
+		{"MAX_AGENT_STEPS", "21", "MAX_AGENT_STEPS"},
+		{"INTENT_MODE", "fast", "INTENT_MODE"},
+		{"INTENT_CONF_THRESHOLD", "1.2", "INTENT_CONF_THRESHOLD"},
+		{"INTENT_CONF_THRESHOLD", "-0.1", "INTENT_CONF_THRESHOLD"},
+		{"MODEL_CONTEXT_WINDOW", "-1", "MODEL_CONTEXT_WINDOW"},
+		{"MAX_OUTPUT_TOKENS", "0", "MAX_OUTPUT_TOKENS"},
+		{"MAX_USER_INPUT_TOKENS", "0", "MAX_USER_INPUT_TOKENS"},
+		{"TOOL_RESULT_MAX_TOKENS", "0", "TOOL_RESULT_MAX_TOKENS"},
+		{"CONTEXT_TARGET_TURNS", "0", "CONTEXT_TARGET_TURNS"},
+		{"LAYER1_RATIO", "0.99", "LAYER1_RATIO"},
+		{"LAYER2_REPLY_MAX_CHARS", "5", "LAYER2_REPLY_MAX_CHARS"},
+		{"LAYER2_TOOL_MAX_CHARS", "10", "LAYER2_TOOL_MAX_CHARS"},
+		{"SUMMARY_INJECT_SEGMENTS", "0", "SUMMARY_INJECT_SEGMENTS"},
+		{"TOOL_DEFAULT_TIMEOUT", "0", "TOOL_DEFAULT_TIMEOUT"},
+		{"MCP_TOOL_TIMEOUT", "0", "MCP_TOOL_TIMEOUT"},
+		{"TOOL_MAX_RETRIES", "-1", "TOOL_MAX_RETRIES"},
+		{"TOOL_MAX_RETRIES", "11", "TOOL_MAX_RETRIES"},
+		{"DEMO_TICKET_DELAY_SECONDS", "-1", "DEMO_TICKET_DELAY_SECONDS"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.key+"="+tc.value, func(t *testing.T) {
@@ -199,5 +267,48 @@ func TestLoad_TimeoutSecondsNearLimitIsAccepted(t *testing.T) {
 	}
 	if got.Timeout <= 0 {
 		t.Errorf("timeout overflowed to %v", got.Timeout)
+	}
+}
+
+func TestLoad_RerankAPIKeyFallsBackToEmbedKey(t *testing.T) {
+	clearEnv(t)
+	setRequired(t)
+	t.Setenv("EMBED_API_KEY", "sk-embed")
+	got, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RerankAPIKey != "sk-embed" {
+		t.Fatalf("want RerankAPIKey fallback to sk-embed, got %q", got.RerankAPIKey)
+	}
+	t.Setenv("RERANK_API_KEY", "sk-rerank")
+	got, err = Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RerankAPIKey != "sk-rerank" {
+		t.Fatalf("want explicit RerankAPIKey sk-rerank, got %q", got.RerankAPIKey)
+	}
+}
+
+func TestLoad_MaxOutputTokensFallbackAndOverride(t *testing.T) {
+	clearEnv(t)
+	setRequired(t)
+	t.Setenv("MAX_TOKENS", "1500")
+	got, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.MaxOutputTokens != 1500 || got.MaxTokens != 1500 {
+		t.Fatalf("expected MAX_TOKENS fallback to 1500, got output=%d max=%d", got.MaxOutputTokens, got.MaxTokens)
+	}
+
+	t.Setenv("MAX_OUTPUT_TOKENS", "2000")
+	got, err = Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.MaxOutputTokens != 2000 || got.MaxTokens != 2000 {
+		t.Fatalf("expected explicit MAX_OUTPUT_TOKENS=2000 to win, got output=%d max=%d", got.MaxOutputTokens, got.MaxTokens)
 	}
 }

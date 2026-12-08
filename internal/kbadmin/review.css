@@ -1,0 +1,103 @@
+:root {
+  color: #1d2624;
+  background: #f6f8f8;
+  font: 14px/1.55 system-ui, sans-serif;
+  --accent: #146450;
+  --muted: #50615d;
+  --line: #d5dfdc;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+.frame { max-width: 1160px; margin: 0 auto; padding-inline: 24px; }
+.topbar { background: #fff; border-bottom: 1px solid var(--line); }
+.topbar .frame { min-height: 56px; display: flex; align-items: center; gap: 18px; }
+.topbar strong { font-size: 16px; }
+.topbar span { color: var(--muted); }
+main.frame { padding-block: 24px; }
+h1 { margin: 0 0 16px; font-size: 24px; line-height: 1.3; }
+
+nav, .actions, .feedback, footer, .pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+button {
+  min-height: 34px;
+  padding: 5px 12px;
+  border: 1px solid #bdcbc7;
+  border-radius: 5px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:not(:disabled):hover { border-color: var(--accent); background: #edf5f2; }
+button:disabled { color: #5e6c68; background: #f0f3f2; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid #146450; outline-offset: 2px; }
+button.primary:not(:disabled) { color: #fff; background: var(--accent); border-color: var(--accent); }
+button.primary:not(:disabled):hover { background: #0e5141; }
+nav { border-bottom: 1px solid var(--line); }
+nav button, nav button:not(:disabled):hover {
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--muted);
+  background: transparent;
+}
+nav button:not(:disabled):hover { background: #edf5f2; }
+nav button[aria-pressed="true"] { border-bottom-color: var(--accent); color: var(--accent); }
+.actions { padding: 12px 0; }
+.selected, .range, .muted, .pager { color: var(--muted); }
+.selected, .range { margin-right: auto; }
+.feedback { padding: 8px 12px; margin: 0 0 12px; border: 1px solid #bdd9cd; background: #f0f8f4; }
+.feedback.error { border-color: #e2c2ac; background: #fff6ed; color: #793715; }
+.feedback [role="alert"]:empty, .feedback [role="status"]:empty { display: none; }
+
+.results { border: 1px solid var(--line); background: #fff; }
+nav + .results, nav + .actions[hidden] + .feedback[hidden] + .results { margin-top: 12px; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; }
+th, td { padding: 12px; vertical-align: top; border-bottom: 1px solid #e3e9e7; overflow-wrap: anywhere; }
+th { background: #edf2f0; color: #41514d; }
+tbody tr:last-child td { border-bottom: 0; }
+tr.is-selected td { background: #f0f8f4; }
+.select-cell { width: 42px; }
+.question { width: 24%; }
+.source { width: 16%; }
+.state { width: 88px; }
+input[type="checkbox"] { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); }
+[data-question], [data-answer] { white-space: pre-wrap; }
+[data-state="pending"] { color: #8b4a12; font-weight: 600; }
+.field-label { display: none; }
+.list-state { min-height: 104px; margin: 0; padding: 24px; text-align: center; color: var(--muted); }
+.list-state button { margin-left: 8px; }
+footer { margin-top: 12px; justify-content: space-between; }
+.pager { justify-content: flex-end; }
+#page-number { min-width: 54px; text-align: center; }
+
+@media (max-width: 680px) {
+  .frame { padding-inline: 16px; }
+  h1 { font-size: 21px; }
+  nav { gap: 0; }
+  nav button, nav button:not(:disabled):hover { padding-inline: 8px; }
+  table, tbody { display: block; }
+  thead th:not(.select-cell) { display: none; }
+  thead, thead tr { display: block; }
+  thead .select-cell { display: block; width: 100%; }
+  tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-top: 1px solid #e3e9e7; padding: 4px 12px 12px; }
+  tbody tr.is-selected { background: #f0f8f4; }
+  tbody tr:first-child { border-top: 0; }
+  tbody td { width: auto !important; padding: 8px 0 0; border: 0; }
+  tbody .select-cell { grid-column: 2; grid-row: 1; }
+  tbody .question { grid-column: 1; grid-row: 1; padding-right: 12px; }
+  tbody .answer { grid-column: 1 / -1; }
+  tbody .state { grid-column: 2; padding-left: 12px; }
+  .field-label { display: block; color: var(--muted); font-size: 12px; font-weight: 600; }
+  .range { flex: 1 1 100%; }
+  .pager { margin-left: auto; }
+}

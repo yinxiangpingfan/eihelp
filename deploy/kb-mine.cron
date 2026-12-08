@@ -1,0 +1,14 @@
+# Example /etc/cron.d/eihelp-kb-mine. Replace the service user and absolute paths.
+# Run on a single scheduler host; both cron and manual runs should take the same lock.
+# Provision the writable /var/lib/eihelp directory for the service user.
+# Only the approved IDs file (positive conversation IDs separated by commas or whitespace,
+# optional # comments) enables mining. Keep both that file and the dotenv file private.
+# An empty file is a no-op. Alternatively omit -approved-file and explicitly export
+# KB_MINING_APPROVED_IDS in the process environment; it is not read from dotenv.
+# Windows are [from, until), based on message timestamps. With no flags, the job
+# reads the previous complete UTC calendar day; the cron trigger uses host time.
+# To backfill, run the same flock command as the service user with both flags:
+#   -from 2026-01-02T00:00:00Z -until 2026-01-03T00:00:00Z
+# Use a window of at most 31 days; include both messages of any turn straddling a boundary.
+# Runs stage review candidates only. Never enable schedules for unapproved history.
+25 2 * * * eihelp /usr/bin/flock -n /var/lib/eihelp/kb-mine.lock /opt/eihelp/bin/kb mine -env /etc/eihelp/kb.env -approved-file /etc/eihelp/approved-conversations.txt

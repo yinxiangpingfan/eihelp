@@ -77,7 +77,8 @@ func TestTrimHistory(t *testing.T) {
 		{"latest user message always kept even if over budget", []*schema.Message{u1, a1, huge}, 20, []*schema.Message{huge}},
 		{"zero budget keeps only latest", []*schema.Message{u1, a1, u2}, 0, []*schema.Message{u2}},
 		{"exact fit at a pair boundary keeps the whole turn", []*schema.Message{u1, a1, u2}, 30, []*schema.Message{u1, a1, u2}},
-		{"latest is assistant (defensive): still keeps it", []*schema.Message{u1, a1}, 5, []*schema.Message{a1}},
+		{"latest turn kept intact even when ending with assistant", []*schema.Message{u1, a1}, 5, []*schema.Message{u1, a1}},
+		{"assistant-only defensive fallback still keeps it", []*schema.Message{a1}, 5, []*schema.Message{a1}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

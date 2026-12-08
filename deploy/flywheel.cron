@@ -1,0 +1,4 @@
+# Example /etc/cron.d/eihelp-flywheel
+# 每 30 分钟串行扫一次 low_confidence_questions(matched_review_id IS NULL) 归并到待审队列
+# 用 flock 防重叠执行,保护串行查重语义
+*/30 * * * * eihelp /usr/bin/flock -n /var/lib/eihelp/flywheel.lock /opt/eihelp/bin/kb flywheel -env /etc/eihelp/.env >> /var/log/eihelp/flywheel.log 2>&1

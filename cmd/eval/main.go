@@ -41,6 +41,7 @@ func main() {
 		fmt.Println("装配失败:", err)
 		os.Exit(1)
 	}
+	defer a.Close(context.Background())
 	fmt.Printf("模型 %s @ %s\n\n", cfg.Model, cfg.BaseURL)
 
 	var results []eval.Result

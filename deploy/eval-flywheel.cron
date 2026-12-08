@@ -1,0 +1,3 @@
+# Example /etc/cron.d/eihelp-eval-flywheel
+# 每日 06:00 定时跑一次全量 300 题评估流水线,结果落 eval_runs 表并刷新趋势报告
+0 6 * * * eihelp /usr/bin/flock -n /var/lib/eihelp/eval-flywheel.lock /opt/eihelp/bin/kb eval-flywheel -env /etc/eihelp/.env -dataset /opt/eihelp/testdata/eval/eval_ch04.jsonl -out /opt/eihelp/data/ch09/reports -triggered-by 定时 >> /var/log/eihelp/eval-flywheel.log 2>&1

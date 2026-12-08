@@ -1,0 +1,213 @@
+{
+  "meta": {
+    "generated_at": "2026-12-06 21:43",
+    "dataset": "testdata/eval/eval_ch04.jsonl",
+    "recall_k": 5,
+    "top_k": 10,
+    "total_samples": 300,
+    "graded_samples": 240,
+    "absent_samples": 60,
+    "skip_gen": true
+  },
+  "retrieval": {
+    "bm25": {
+      "A_policy": {
+        "recall": 1,
+        "mrr": 0.9125,
+        "n": 60
+      },
+      "B_model": {
+        "recall": 1,
+        "mrr": 0.9917,
+        "n": 60
+      },
+      "C_colloquial": {
+        "recall": 0.8,
+        "mrr": 0.6078,
+        "n": 60
+      },
+      "E_multi": {
+        "recall": 0.8389,
+        "mrr": 0.5927,
+        "n": 60
+      },
+      "overall": {
+        "recall": 0.9097,
+        "mrr": 0.7762,
+        "n": 240
+      }
+    },
+    "hybrid": {
+      "A_policy": {
+        "recall": 1,
+        "mrr": 0.9222,
+        "n": 60
+      },
+      "B_model": {
+        "recall": 1,
+        "mrr": 0.975,
+        "n": 60
+      },
+      "C_colloquial": {
+        "recall": 0.9333,
+        "mrr": 0.7692,
+        "n": 60
+      },
+      "E_multi": {
+        "recall": 0.8722,
+        "mrr": 0.6432,
+        "n": 60
+      },
+      "overall": {
+        "recall": 0.9514,
+        "mrr": 0.8274,
+        "n": 240
+      }
+    },
+    "hybrid_rerank": {
+      "A_policy": {
+        "recall": 1,
+        "mrr": 0.9556,
+        "n": 60
+      },
+      "B_model": {
+        "recall": 1,
+        "mrr": 1,
+        "n": 60
+      },
+      "C_colloquial": {
+        "recall": 1,
+        "mrr": 0.9583,
+        "n": 60
+      },
+      "E_multi": {
+        "recall": 0.9361,
+        "mrr": 0.6734,
+        "n": 60
+      },
+      "overall": {
+        "recall": 0.984,
+        "mrr": 0.8968,
+        "n": 240
+      }
+    },
+    "vector": {
+      "A_policy": {
+        "recall": 1,
+        "mrr": 0.9306,
+        "n": 60
+      },
+      "B_model": {
+        "recall": 1,
+        "mrr": 0.9028,
+        "n": 60
+      },
+      "C_colloquial": {
+        "recall": 1,
+        "mrr": 0.8825,
+        "n": 60
+      },
+      "E_multi": {
+        "recall": 0.9,
+        "mrr": 0.6435,
+        "n": 60
+      },
+      "overall": {
+        "recall": 0.975,
+        "mrr": 0.8398,
+        "n": 240
+      }
+    }
+  },
+  "evidence_coverage": {
+    "bm25": {
+      "A_policy": {
+        "coverage": 1,
+        "n": 60
+      },
+      "B_model": {
+        "coverage": 1,
+        "n": 60
+      },
+      "C_colloquial": {
+        "coverage": 0.8667,
+        "n": 60
+      },
+      "E_multi": {
+        "coverage": 0.9667,
+        "n": 60
+      },
+      "overall": {
+        "coverage": 0.9583,
+        "n": 240
+      }
+    },
+    "hybrid": {
+      "A_policy": {
+        "coverage": 1,
+        "n": 60
+      },
+      "B_model": {
+        "coverage": 1,
+        "n": 60
+      },
+      "C_colloquial": {
+        "coverage": 1,
+        "n": 60
+      },
+      "E_multi": {
+        "coverage": 0.9917,
+        "n": 60
+      },
+      "overall": {
+        "coverage": 0.9979,
+        "n": 240
+      }
+    },
+    "hybrid_rerank": {
+      "A_policy": {
+        "coverage": 1,
+        "n": 60
+      },
+      "B_model": {
+        "coverage": 1,
+        "n": 60
+      },
+      "C_colloquial": {
+        "coverage": 1,
+        "n": 60
+      },
+      "E_multi": {
+        "coverage": 0.9861,
+        "n": 60
+      },
+      "overall": {
+        "coverage": 0.9965,
+        "n": 240
+      }
+    },
+    "vector": {
+      "A_policy": {
+        "coverage": 1,
+        "n": 60
+      },
+      "B_model": {
+        "coverage": 1,
+        "n": 60
+      },
+      "C_colloquial": {
+        "coverage": 1,
+        "n": 60
+      },
+      "E_multi": {
+        "coverage": 1,
+        "n": 60
+      },
+      "overall": {
+        "coverage": 1,
+        "n": 240
+      }
+    }
+  },
+  "generation": null
+}

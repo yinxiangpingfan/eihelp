@@ -14,9 +14,10 @@
   html, body { height: 100%; margin: 0; }
   body {
     font: 15px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
-    background: var(--bg); color: var(--text); display: flex; flex-direction: column;
+    background: var(--bg); color: var(--text); display: flex; flex-direction: column; overflow: hidden;
   }
   header {
+    flex: none;
     display: flex; align-items: center; justify-content: space-between; padding: 12px 20px;
     background: linear-gradient(135deg, var(--brand), var(--brand-dark)); color: #fff;
   }
@@ -27,6 +28,40 @@
     border-radius: 999px; padding: 6px 14px; font-size: 13px; cursor: pointer;
   }
   header button:hover { background: rgba(255,255,255,.3); }
+  .shell { flex: 1; min-height: 0; display: flex; overflow: hidden; }
+  #sidebar {
+    flex: none; width: 256px; background: var(--panel); border-right: 1px solid var(--line);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .sb-head {
+    padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex;
+    align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; color: var(--text);
+  }
+  .sb-count { font-size: 11px; color: var(--muted); font-weight: 500; }
+  #convList {
+    flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .conv-item {
+    text-align: left; width: 100%; border: 1px solid var(--line); background: #fff;
+    border-radius: 10px; padding: 9px 10px; cursor: pointer; font: inherit; color: var(--text);
+    transition: all .15s;
+  }
+  .conv-item:hover { border-color: #bfd4ff; background: #f8faff; }
+  .conv-item.active { border-color: var(--brand); background: #eef4ff; }
+  .conv-item .ci-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; font-weight: 600; }
+  .conv-item .ci-id { color: var(--brand-dark); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .conv-item .ci-sum {
+    font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 999px;
+    background: #fff3e0; color: #b45309; border: 1px solid #f5d0a9;
+  }
+  .conv-item .ci-preview {
+    font-size: 12.5px; color: var(--muted); margin-top: 4px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .conv-item.active .ci-preview { color: #3d4450; }
+  .sb-empty { font-size: 12px; color: var(--muted); text-align: center; padding: 24px 8px; }
+  .chat-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+  @media (max-width: 760px) { #sidebar { display: none; } }
   main { flex: 1; overflow-y: auto; padding: 20px; scroll-behavior: smooth; }
   .wrap { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
   .row { display: flex; gap: 10px; align-items: flex-start; }
@@ -62,7 +97,153 @@
   .tool.ok .st { color: var(--ok); }
   .tool.error, .tool.skipped { background: #fdecea; color: var(--error); border-color: #f5c6c0; }
   .tool.error .st, .tool.skipped .st { color: var(--error); }
-  .meta { display: block; margin-top: 6px; font-size: 11px; color: var(--muted); }
+  .meta { font-size: 11px; color: var(--muted); }
+  .bubble-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(0,0,0,.06);
+  }
+  .feedback { display: inline-flex; align-items: center; gap: 6px; }
+  .fb-btn {
+    display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px;
+    border: 1px solid var(--line); border-radius: 999px; background: #fff;
+    color: var(--muted); font-size: 12px; cursor: pointer; transition: all .15s;
+  }
+  .fb-btn:hover:not(:disabled) { border-color: var(--brand); color: var(--brand); }
+  .fb-btn:disabled { cursor: default; opacity: .55; }
+  .fb-btn.active { opacity: 1; font-weight: 600; }
+  .fb-btn.active.up { background: #e8f5e9; border-color: #1e8e3e; color: #1e8e3e; }
+  .fb-btn.active.down { background: #fdecea; border-color: #c0392b; color: #c0392b; }
+  .fb-tag { font-size: 11px; color: var(--muted); }
+  .cite-ref {
+    display: inline-block; margin: 0 2px; padding: 0 5px; border: 1px solid #bfd4ff;
+    border-radius: 6px; background: #eef4ff; color: var(--brand-dark);
+    font-size: 12px; font-weight: 600; line-height: 1.4; cursor: pointer; vertical-align: baseline;
+  }
+  .cite-ref:hover, .cite-ref.active { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .citations-box {
+    margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #fff;
+    border: 1px solid var(--line); font-size: 13px;
+  }
+  .citations-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 12px; color: var(--muted);
+  }
+  .cite-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .cite-chip {
+    padding: 2px 8px; border-radius: 999px; border: 1px solid #d6e2ff;
+    background: #f5f8ff; color: var(--brand-dark); font-size: 12px; cursor: pointer;
+  }
+  .cite-chip.active { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .cite-detail {
+    margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: #f8f9fb;
+    border-left: 3px solid var(--brand); display: none;
+  }
+  .cite-detail.open { display: block; }
+  .cite-detail .path { font-size: 12px; font-weight: 600; color: var(--brand-dark); margin-bottom: 4px; }
+  .cite-detail .title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+  .cite-detail .raw { white-space: pre-wrap; font-size: 12.5px; color: #3d4450; max-height: 220px; overflow: auto; }
+  .action-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+  .act-btn {
+    display: inline-flex; align-items: center; gap: 5px; padding: 6px 13px; border-radius: 10px;
+    border: 1px solid var(--brand); background: #fff; color: var(--brand-dark);
+    font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s;
+  }
+  .act-btn:hover:not(:disabled) { background: var(--brand); color: #fff; }
+  .act-btn.ticket { border-color: #d97706; color: #b45309; }
+  .act-btn.ticket:hover:not(:disabled) { background: #d97706; color: #fff; }
+  .act-btn:disabled { opacity: .65; cursor: default; background: #eef1f5; border-color: #d0d7e2; color: var(--muted); }
+  .act-note { font-size: 12px; color: var(--ok); font-weight: 600; }
+  .order-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin-top: 10px; }
+  .order-card {
+    text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid #d6e2ff;
+    background: #fff; cursor: pointer; transition: all .15s; display: flex; flex-direction: column; gap: 4px;
+  }
+  .order-card:hover:not(:disabled) { border-color: var(--brand); box-shadow: 0 2px 8px rgba(47,111,237,.14); transform: translateY(-1px); }
+  .order-card:disabled { opacity: .62; cursor: default; transform: none; }
+  .order-card.selected { opacity: 1; border-color: var(--ok); background: #edf7f0; }
+  .order-card .oc-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.5px; }
+  .order-card .oc-id { font-weight: 700; color: var(--brand-dark); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .order-card .oc-status { padding: 1px 7px; border-radius: 999px; font-size: 11px; background: #eef4ff; color: var(--brand-dark); }
+  .order-card.selected .oc-status { background: #d6f0de; color: var(--ok); }
+  .order-card .oc-prod { font-size: 13.5px; font-weight: 600; color: var(--text); }
+  .order-card .oc-amt { font-size: 12.5px; color: var(--muted); }
+  .refund-card {
+    margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: #fff;
+    border: 1px solid #f2d399; box-shadow: 0 1px 4px rgba(180,83,9,.06); width: 100%;
+  }
+  .refund-card .rf-title { font-size: 14px; font-weight: 700; color: #9a3412; margin-bottom: 8px; }
+  .refund-card .rf-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; }
+  .refund-card .rf-label { color: var(--muted); flex: none; min-width: 64px; }
+  .refund-card .rf-val { font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .refund-card select {
+    flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; background: #fff;
+  }
+  .refund-card .rf-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+  .refund-card .rf-btn {
+    padding: 6px 14px; border-radius: 8px; border: 0; background: #d97706; color: #fff;
+    font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .refund-card .rf-btn:hover:not(:disabled) { background: #b45309; }
+  .refund-card .rf-btn:disabled { background: #cbd5e1; cursor: default; }
+  .refund-card .rf-msg { font-size: 12.5px; color: var(--ok); font-weight: 600; }
+  .refund-card .rf-msg.err { color: var(--error); }
+  .ticket-confirm-card {
+    margin-top: 10px; padding: 12px 14px; border-radius: 10px; background: #f8fafc;
+    border: 1px solid #cbd5e1; max-width: 440px;
+  }
+  .ticket-confirm-card .tc-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-bottom: 8px;
+  }
+  .ticket-confirm-card .tc-title { font-size: 13.5px; font-weight: 600; color: #0f172a; }
+  .ticket-confirm-card .tc-badge {
+    font-size: 12px; padding: 2px 8px; border-radius: 999px;
+    background: #dbeafe; color: #1d4ed8; font-weight: 600;
+  }
+  .ticket-confirm-card .tc-desc {
+    font-size: 13.5px; color: #334155; background: #fff; border: 1px solid #e2e8f0;
+    border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; word-break: break-word;
+  }
+  .ticket-confirm-card .tc-actions {
+    display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 10px;
+  }
+  .ticket-confirm-card .tc-btn {
+    padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;
+    border: 1px solid var(--line); background: #fff; color: #334155;
+  }
+  .ticket-confirm-card .tc-btn.confirm {
+    background: var(--brand); border-color: var(--brand); color: #fff;
+  }
+  .ticket-confirm-card .tc-btn.confirm:hover:not(:disabled) { background: #1d4ed8; }
+  .ticket-confirm-card .tc-btn.cancel:hover:not(:disabled) { background: #f1f5f9; }
+  .ticket-confirm-card .tc-btn:disabled { opacity: .55; cursor: default; }
+  .ticket-confirm-card .tc-state {
+    margin-right: auto; font-size: 12.5px; font-weight: 600; color: var(--ok);
+  }
+  .ticket-confirm-card .tc-state.cancelled { color: var(--muted); }
+  .row.human .avatar { background: #1e8e3e; }
+  .row.human .bubble { background: #edf7f0; border: 1px solid #ccebd6; }
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(15,23,42,.45); display: none;
+    align-items: center; justify-content: center; padding: 16px; z-index: 100;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    width: 100%; max-width: 440px; background: #fff; border-radius: 14px; padding: 18px 20px;
+    box-shadow: 0 12px 32px rgba(0,0,0,.18);
+  }
+  .modal h3 { margin: 0 0 12px; font-size: 16px; }
+  .modal label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  .modal select, .modal textarea {
+    width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px;
+    font: inherit; font-size: 14px; background: #fff;
+  }
+  .modal textarea { min-height: 88px; resize: vertical; }
+  .modal-err { color: var(--error); font-size: 12.5px; margin-top: 8px; min-height: 18px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+  .modal-actions button { padding: 7px 15px; border-radius: 10px; font-size: 14px; cursor: pointer; border: 1px solid var(--line); background: #fff; }
+  .modal-actions .primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .modal-actions .primary:disabled { background: #b9c3d4; border-color: #b9c3d4; cursor: not-allowed; }
   .cursor::after { content: "▍"; color: var(--brand); animation: blink 1s steps(1) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
   @keyframes dots { 0% { content: ""; } 33% { content: "."; } 66% { content: ".."; } 100% { content: "..."; } }
@@ -81,6 +262,13 @@
   .status { max-width: 760px; margin: 6px auto 0; font-size: 12px; color: var(--muted); text-align: right; }
   .hint { color: var(--muted); font-size: 13px; text-align: center; margin: 40px 0; }
   code { background: #eef1f5; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  .header-actions { display: flex; align-items: center; gap: 8px; }
+  .nav-link {
+    display: inline-flex; align-items: center; padding: 6px 14px; border-radius: 999px;
+    border: 1px solid rgba(255,255,255,.45); background: rgba(255,255,255,.18); color: #fff; font-size: 13px;
+    text-decoration: none; transition: background .15s;
+  }
+  .nav-link:hover { background: rgba(255,255,255,.3); }
 </style>
 </head>
 <body>
@@ -89,27 +277,65 @@
     <h1>EiHelp 智能客服</h1>
     <div class="sub" id="subtitle">订单 · 物流 · 商品 · 售后政策</div>
   </div>
-  <button id="newSession" type="button">新建会话</button>
+  <div class="header-actions">
+    <a class="nav-link" href="/review">待审队列</a>
+    <a class="nav-link" href="/observability">观测与成本</a>
+    <button id="newSession" type="button">＋ 新对话</button>
+  </div>
 </header>
 
-<main id="chat">
-  <div class="wrap" id="thread">
-    <div class="hint">直接输入问题,客服会自己决定要不要查数据:订单 / 物流 / 商品 / 平台政策都会先调工具再回答,气泡里能看到这轮调了哪个工具。<br>
-      试试:<code>订单 1001 的物流到哪了</code> · <code>退货政策是什么</code> · <code>邮费是多少</code></div>
-  </div>
-</main>
+<div class="shell">
+  <aside id="sidebar" aria-label="历史会话列表">
+    <div class="sb-head">
+      <span>会话记录</span>
+      <span class="sb-count" id="convCount"></span>
+    </div>
+    <div id="convList"><div class="sb-empty">暂无历史会话</div></div>
+  </aside>
 
-<footer>
-  <form id="form">
-    <textarea id="input" rows="1" placeholder="请输入你的问题,Enter 发送,Shift+Enter 换行" autofocus></textarea>
-    <button id="send" type="submit">发送</button>
-  </form>
-  <div class="status" id="status"></div>
-</footer>
+  <div class="chat-pane">
+    <main id="chat">
+      <div class="wrap" id="thread">
+        <div class="hint">已升级即插即用工具系统（统一执行引擎 + 物流/售后 MCP + 建工单预览确认）与多会话侧栏。<br>
+          试试：<code>订单 1001 的物流到哪了</code> · <code>帮我建个工单</code> · <code>我想退款</code> · <code>退换货政策是什么</code> · <code>我要投诉</code></div>
+      </div>
+    </main>
+
+    <footer>
+      <form id="form">
+        <textarea id="input" rows="1" placeholder="请输入你的问题,Enter 发送,Shift+Enter 换行" autofocus></textarea>
+        <button id="send" type="submit">发送</button>
+      </form>
+      <div class="status" id="status"></div>
+    </footer>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="ticketModal" role="dialog" aria-modal="true" aria-labelledby="ticketModalTitle">
+  <div class="modal">
+    <h3 id="ticketModalTitle">确认创建人工工单</h3>
+    <label for="ticketType">工单类型</label>
+    <select id="ticketType">
+      <option value="投诉">投诉</option>
+      <option value="售后">售后</option>
+      <option value="咨询">咨询</option>
+    </select>
+    <label for="ticketDesc">问题描述与诉求</label>
+    <textarea id="ticketDesc" placeholder="请简述您的问题，方便人工客服快速跟进"></textarea>
+    <div class="modal-err" id="ticketErr"></div>
+    <div class="modal-actions">
+      <button type="button" id="ticketCancel">取消</button>
+      <button type="button" class="primary" id="ticketSubmit">确认创建</button>
+    </div>
+  </div>
+</div>
 
 <script>
 (() => {
+  const chatEl = document.getElementById('chat');
   const thread = document.getElementById('thread');
+  const convListEl = document.getElementById('convList');
+  const convCountEl = document.getElementById('convCount');
   const form = document.getElementById('form');
   const input = document.getElementById('input');
   const sendBtn = document.getElementById('send');
@@ -126,6 +352,7 @@
   let busy = false;
   let currentAbort = null;
   let turns = 0;
+  let lastUserQuestion = '';
 
   function setStatus(text) { statusEl.textContent = text; }
   function setBusy(on) {
@@ -138,13 +365,442 @@
     input.style.height = 'auto';
     input.style.height = Math.min(input.scrollHeight, 160) + 'px';
   }
-  function scrollToEnd() { window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }
+  function scrollToEnd() { chatEl.scrollTop = chatEl.scrollHeight; }
   function escapeHtml(s) {
     return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
-  // 极简 markdown:**粗体**;不解析其他语法,避免流式中途渲染出错
-  function renderLite(el, text) {
-    el.innerHTML = escapeHtml(text).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  // 极简 markdown:**粗体** + 可点击引用角标 [n];先转义 HTML 再做替换
+  function renderLite(el, text, citations) {
+    let html = escapeHtml(text).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+    if (citations && citations.length > 0) {
+      const valid = new Set(citations.map(c => String(c.n)));
+      html = html.replace(/\[(\d+)\]/g, (m, num) => {
+        if (!valid.has(num)) return m;
+        return `<button type="button" class="cite-ref" data-cite="${num}" title="查看来源 [${num}]">[${num}]</button>`;
+      });
+    }
+    el.innerHTML = html;
+  }
+
+  function mountCitations(bubble, citations) {
+    if (!citations || !citations.length) return null;
+    let box = bubble.querySelector('.citations-box');
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'citations-box';
+      box.innerHTML = '<div class="citations-head"><span>参考来源（点击角标查看原文）</span></div><div class="cite-chips"></div><div class="cite-detail"><div class="path"></div><div class="title"></div><div class="raw"></div></div>';
+      const foot = bubble.querySelector('.bubble-foot');
+      if (foot) bubble.insertBefore(box, foot);
+      else bubble.appendChild(box);
+    }
+    const chipsEl = box.querySelector('.cite-chips');
+    const detailEl = box.querySelector('.cite-detail');
+    bubble._citeMap = new Map(citations.map(c => [String(c.n), c]));
+    chipsEl.innerHTML = '';
+    for (const c of citations) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cite-chip';
+      btn.dataset.cite = String(c.n);
+      btn.textContent = '[' + c.n + '] ' + (c.section_path || c.question || '来源');
+      chipsEl.appendChild(btn);
+    }
+    const openCite = (num) => {
+      const item = bubble._citeMap && bubble._citeMap.get(String(num));
+      if (!item) return;
+      const same = detailEl.classList.contains('open') && detailEl.dataset.active === String(num);
+      bubble.querySelectorAll('.cite-ref, .cite-chip').forEach(b => b.classList.toggle('active', !same && b.dataset.cite === String(num)));
+      if (same) {
+        detailEl.classList.remove('open');
+        detailEl.dataset.active = '';
+        return;
+      }
+      detailEl.dataset.active = String(num);
+      detailEl.querySelector('.path').textContent = '[' + item.n + '] 章节路径：' + (item.section_path || '未标注');
+      detailEl.querySelector('.title').textContent = item.question || '';
+      detailEl.querySelector('.raw').textContent = item.answer || '';
+      detailEl.classList.add('open');
+      scrollToEnd();
+    };
+    if (!bubble.dataset.citeBound) {
+      bubble.dataset.citeBound = '1';
+      bubble.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-cite]');
+        if (btn) openCite(btn.dataset.cite);
+      });
+    }
+    return box;
+  }
+
+  function mountActions(bubble, actions, msgConvId) {
+    if (!actions || !actions.length) return;
+    let bar = bubble.querySelector('.action-bar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.className = 'action-bar';
+      const foot = bubble.querySelector('.bubble-foot');
+      if (foot) bubble.insertBefore(bar, foot);
+      else bubble.appendChild(bar);
+    }
+    bar.innerHTML = '';
+    for (const act of actions) {
+      if (act.type === 'transfer_human') {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'act-btn human';
+        btn.textContent = '🎧 转人工';
+        btn.addEventListener('click', () => {
+          if (btn.disabled) return;
+          btn.disabled = true;
+          btn.textContent = '✓ 已转接人工客服';
+          const note = document.createElement('span');
+          note.className = 'act-note';
+          note.textContent = '已转接人工客服';
+          bar.appendChild(note);
+          const { row } = addRow('assistant', '您好,我是客服小易，请问有什么可以帮您的');
+          row.classList.add('human');
+          row.querySelector('.avatar').textContent = '易';
+        });
+        bar.appendChild(btn);
+      } else if (act.type === 'create_ticket') {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'act-btn ticket';
+        btn.textContent = '📝 建工单';
+        btn.addEventListener('click', () => {
+          if (btn.disabled) return;
+          openTicketModal(act.draft || {}, btn, bar, msgConvId || conversationId);
+        });
+        bar.appendChild(btn);
+      } else if (act.type === 'refund_form') {
+        mountRefundForm(bubble, act.refund_draft || {}, msgConvId || conversationId);
+      } else if (act.type === 'select_order' && Array.isArray(act.orders) && act.orders.length) {
+        mountOrderPicker(bubble, { kind: 'select_order', conversation_id: msgConvId || conversationId, orders: act.orders }, false);
+      }
+    }
+    if (!bar.children.length) bar.remove();
+  }
+
+  const DEFAULT_REFUND_REASONS = ['七天无理由', '质量问题', '发错货', '不想要了', '其他'];
+
+  function mountRefundForm(bubble, draft, targetConvId) {
+    if (bubble.querySelector('.refund-card')) return;
+    const card = document.createElement('div');
+    card.className = 'refund-card';
+    const orderId = draft.order_id || '';
+    const reasons = (Array.isArray(draft.reasons) && draft.reasons.length) ? draft.reasons : DEFAULT_REFUND_REASONS;
+
+    const title = document.createElement('div');
+    title.className = 'rf-title';
+    title.textContent = '💸 退款申请单';
+    card.appendChild(title);
+
+    const row1 = document.createElement('div');
+    row1.className = 'rf-row';
+    row1.innerHTML = '<span class="rf-label">退款订单</span><span class="rf-val"></span>';
+    row1.querySelector('.rf-val').textContent = '#' + orderId;
+    card.appendChild(row1);
+
+    const row2 = document.createElement('div');
+    row2.className = 'rf-row';
+    const lbl = document.createElement('span');
+    lbl.className = 'rf-label';
+    lbl.textContent = '退款原因';
+    const sel = document.createElement('select');
+    for (const r of reasons) {
+      const opt = document.createElement('option');
+      opt.value = r;
+      opt.textContent = r;
+      sel.appendChild(opt);
+    }
+    if (draft.reason && reasons.includes(draft.reason)) sel.value = draft.reason;
+    row2.appendChild(lbl);
+    row2.appendChild(sel);
+    card.appendChild(row2);
+
+    const foot = document.createElement('div');
+    foot.className = 'rf-foot';
+    const msg = document.createElement('span');
+    msg.className = 'rf-msg';
+    const submitBtn = document.createElement('button');
+    submitBtn.type = 'button';
+    submitBtn.className = 'rf-btn';
+    submitBtn.textContent = '确认提交退款单';
+    submitBtn.addEventListener('click', async () => {
+      if (submitBtn.disabled) return;
+      const cid = targetConvId || conversationId;
+      if (!cid || !orderId) {
+        msg.className = 'rf-msg err';
+        msg.textContent = '缺少会话或订单号，无法提交';
+        return;
+      }
+      submitBtn.disabled = true;
+      sel.disabled = true;
+      msg.className = 'rf-msg';
+      msg.textContent = '提交中…';
+      try {
+        const res = await fetch('/api/actions/create-refund', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_id: userId, conversation_id: cid, order_id: orderId, reason: sel.value }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          msg.className = 'rf-msg err';
+          msg.textContent = (data.error && data.error.message) || ('提交失败 (HTTP ' + res.status + ')');
+          submitBtn.disabled = false;
+          sel.disabled = false;
+          return;
+        }
+        submitBtn.textContent = '✓ 已提交 ' + (data.ticket_no || '');
+        msg.className = 'rf-msg';
+        msg.textContent = data.message || ('退款单 ' + data.ticket_no + ' 已提交');
+        scrollToEnd();
+      } catch (err) {
+        msg.className = 'rf-msg err';
+        msg.textContent = '网络失败：' + err.message;
+        submitBtn.disabled = false;
+        sel.disabled = false;
+      }
+    });
+    foot.appendChild(msg);
+    foot.appendChild(submitBtn);
+    card.appendChild(foot);
+
+    const bf = bubble.querySelector('.bubble-foot');
+    if (bf) bubble.insertBefore(card, bf);
+    else bubble.appendChild(card);
+  }
+
+  function mountOrderPicker(bubble, intr, isInterruptResume) {
+    if (!intr || !Array.isArray(intr.orders) || !intr.orders.length) return;
+    const grid = document.createElement('div');
+    grid.className = 'order-picker';
+    const buttons = [];
+    for (const o of intr.orders) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'order-card';
+      btn.dataset.orderId = o.order_id;
+      const amt = typeof o.amount === 'number' ? '¥' + o.amount.toFixed(2) : '';
+      btn.innerHTML = '<div class="oc-head"><span class="oc-id"></span><span class="oc-status"></span></div><div class="oc-prod"></div><div class="oc-amt"></div>';
+      btn.querySelector('.oc-id').textContent = '订单 #' + o.order_id;
+      btn.querySelector('.oc-status').textContent = o.status || '';
+      btn.querySelector('.oc-prod').textContent = o.product || '未知商品';
+      btn.querySelector('.oc-amt').textContent = amt;
+      btn.addEventListener('click', () => {
+        if (busy || btn.disabled) return;
+        buttons.forEach(b => { b.disabled = true; });
+        btn.classList.add('selected');
+        btn.querySelector('.oc-status').textContent = '✓ 已选择';
+        if (isInterruptResume) {
+          resumeOrder(o, intr.conversation_id || conversationId, intr.interrupt_id || '');
+        } else {
+          send('帮我看看订单 ' + o.order_id + ' 能不能退款');
+        }
+      });
+      buttons.push(btn);
+      grid.appendChild(btn);
+    }
+    const bf = bubble.querySelector('.bubble-foot');
+    if (bf) bubble.insertBefore(grid, bf);
+    else bubble.appendChild(grid);
+  }
+
+  function mountTicketConfirmCard(bubble, intr) {
+    if (bubble.querySelector('.ticket-confirm-card')) return;
+    const preview = intr.preview || {};
+    const card = document.createElement('div');
+    card.className = 'ticket-confirm-card';
+
+    const head = document.createElement('div');
+    head.className = 'tc-head';
+    const title = document.createElement('span');
+    title.className = 'tc-title';
+    title.textContent = '📋 工单提交预览';
+    const badge = document.createElement('span');
+    badge.className = 'tc-badge';
+    badge.textContent = preview.ticket_type || '咨询';
+    head.appendChild(title);
+    head.appendChild(badge);
+    card.appendChild(head);
+
+    const desc = document.createElement('div');
+    desc.className = 'tc-desc';
+    desc.textContent = preview.description || '（无描述）';
+    card.appendChild(desc);
+
+    const actions = document.createElement('div');
+    actions.className = 'tc-actions';
+    const stateEl = document.createElement('span');
+    stateEl.className = 'tc-state';
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'tc-btn cancel';
+    cancelBtn.textContent = '取消';
+    const confirmBtn = document.createElement('button');
+    confirmBtn.type = 'button';
+    confirmBtn.className = 'tc-btn confirm';
+    confirmBtn.textContent = '确认提交';
+
+    const decide = (confirmed) => {
+      if (busy || confirmBtn.disabled) return;
+      confirmBtn.disabled = true;
+      cancelBtn.disabled = true;
+      if (confirmed) {
+        stateEl.textContent = '✓ 已确认提交';
+      } else {
+        stateEl.textContent = '已取消提交';
+        stateEl.classList.add('cancelled');
+      }
+      resumeTicketConfirm(confirmed, intr.conversation_id || conversationId, intr.interrupt_id || '');
+    };
+    confirmBtn.addEventListener('click', () => decide(true));
+    cancelBtn.addEventListener('click', () => decide(false));
+
+    actions.appendChild(stateEl);
+    actions.appendChild(cancelBtn);
+    actions.appendChild(confirmBtn);
+    card.appendChild(actions);
+
+    const bf = bubble.querySelector('.bubble-foot');
+    if (bf) bubble.insertBefore(card, bf);
+    else bubble.appendChild(card);
+  }
+
+  const ticketModal = document.getElementById('ticketModal');
+  const ticketTypeEl = document.getElementById('ticketType');
+  const ticketDescEl = document.getElementById('ticketDesc');
+  const ticketErrEl = document.getElementById('ticketErr');
+  const ticketCancelBtn = document.getElementById('ticketCancel');
+  const ticketSubmitBtn = document.getElementById('ticketSubmit');
+  let activeTicketCtx = null;
+
+  function openTicketModal(draft, triggerBtn, barEl, convId) {
+    activeTicketCtx = { triggerBtn, barEl, convId };
+    const t = draft.ticket_type || '咨询';
+    ticketTypeEl.value = ['投诉', '售后', '咨询'].includes(t) ? t : '咨询';
+    ticketDescEl.value = draft.description || '';
+    ticketErrEl.textContent = '';
+    ticketSubmitBtn.disabled = false;
+    ticketModal.classList.add('open');
+    ticketDescEl.focus();
+  }
+  function closeTicketModal() {
+    ticketModal.classList.remove('open');
+    activeTicketCtx = null;
+  }
+  ticketCancelBtn.addEventListener('click', closeTicketModal);
+  ticketModal.addEventListener('click', (e) => { if (e.target === ticketModal) closeTicketModal(); });
+  ticketSubmitBtn.addEventListener('click', async () => {
+    const ctx = activeTicketCtx;
+    if (!ctx) return;
+    const description = ticketDescEl.value.trim();
+    const ticket_type = ticketTypeEl.value;
+    const targetConvId = ctx.convId || conversationId;
+    if (!description) { ticketErrEl.textContent = '请填写问题描述'; return; }
+    if (!targetConvId) { ticketErrEl.textContent = '当前缺少有效会话 ID，请先发送一条消息'; return; }
+    ticketSubmitBtn.disabled = true;
+    ticketErrEl.textContent = '';
+    try {
+      const res = await fetch('/api/actions/create-ticket', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: userId, conversation_id: targetConvId, ticket_type, description }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (activeTicketCtx === ctx) {
+          ticketErrEl.textContent = (data.error && data.error.message) || ('建工单失败 (HTTP ' + res.status + ')');
+          ticketSubmitBtn.disabled = false;
+        }
+        return;
+      }
+      const { triggerBtn, barEl } = ctx;
+      if (triggerBtn && triggerBtn.isConnected) {
+        triggerBtn.disabled = true;
+        triggerBtn.textContent = '✓ 已建工单 ' + (data.ticket_no || '');
+      }
+      if (barEl && barEl.isConnected) {
+        const note = document.createElement('span');
+        note.className = 'act-note';
+        note.textContent = data.message || ('工单 ' + data.ticket_no + ' 已创建');
+        barEl.appendChild(note);
+      }
+      if (activeTicketCtx === ctx) closeTicketModal();
+      scrollToEnd();
+    } catch (err) {
+      if (activeTicketCtx === ctx) {
+        ticketErrEl.textContent = '网络请求失败：' + err.message;
+        ticketSubmitBtn.disabled = false;
+      }
+    }
+  });
+
+  function mountFooter(bubble, secs, usage, isError, turnConvId, turnQuestion) {
+    const foot = document.createElement('div');
+    foot.className = 'bubble-foot';
+    if (!isError) {
+      const fb = document.createElement('div');
+      fb.className = 'feedback';
+      const up = document.createElement('button');
+      up.type = 'button'; up.className = 'fb-btn up'; up.textContent = '👍 有帮助';
+      const down = document.createElement('button');
+      down.type = 'button'; down.className = 'fb-btn down'; down.textContent = '👎 没解决';
+      const tag = document.createElement('span');
+      tag.className = 'fb-tag';
+      const submitFeedback = async (rating, chosen) => {
+        if (up.disabled || down.disabled) return;
+        const q = String(turnQuestion || '').trim();
+        up.disabled = true;
+        down.disabled = true;
+        chosen.classList.add('active');
+        tag.textContent = '提交中…';
+        if (!q) {
+          tag.textContent = '已反馈';
+          return;
+        }
+        try {
+          const res = await fetch('/api/feedback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              conversation_id: Number(turnConvId || conversationId || 0),
+              user_id: userId,
+              question: q,
+              rating,
+            }),
+          });
+          if (!res.ok) {
+            throw new Error('HTTP ' + res.status);
+          }
+          const data = await res.json();
+          if (rating === 'down' && data.pooled) {
+            tag.textContent = data.has_snapshot ? '已入飞轮待审（含召回快照）' : '已入飞轮待审';
+          } else {
+            tag.textContent = '感谢反馈';
+          }
+        } catch (err) {
+          chosen.classList.remove('active');
+          up.disabled = false;
+          down.disabled = false;
+          tag.textContent = '提交失败，请重试';
+        }
+      };
+      up.addEventListener('click', () => submitFeedback('up', up));
+      down.addEventListener('click', () => submitFeedback('down', down));
+      fb.appendChild(up);
+      fb.appendChild(down);
+      fb.appendChild(tag);
+      foot.appendChild(fb);
+    } else {
+      foot.appendChild(document.createElement('div'));
+    }
+    const meta = document.createElement('span');
+    meta.className = 'meta';
+    meta.textContent = secs + 's' + (usage ? ' · prompt ' + usage.prompt_tokens + ' + completion ' + usage.completion_tokens + ' tokens' : '');
+    foot.appendChild(meta);
+    bubble.appendChild(foot);
   }
   // 第二轮不绑工具时,个别模型会把工具调用标记当正文吐出来(<｜DSML｜ calls> … </｜DSML｜ calls>);页面兜底清掉
   const toolMarkup = /<[｜|]+\s*DSML[｜|]+\s*calls>[\s\S]*?(?:<\/[｜|]+\s*DSML[｜|]+\s*calls>|$)/g;
@@ -198,30 +854,28 @@
     if (name) chip.querySelector('.name').textContent = name;
     return chip;
   }
-  function cssEscape(s) { return (window.CSS && CSS.escape) ? CSS.escape(s) : s.replace(/[^a-zA-Z0-9_-]/g, '\\$&'); }
+  function cssEscape(s) {
+    const str = String(s == null ? '' : s);
+    return (window.CSS && CSS.escape) ? CSS.escape(str) : str.replace(/[^a-zA-Z0-9_-]/g, '\\$&');
+  }
 
-  async function send(text) {
-    const message = text.trim();
-    if (!message || busy) return;
-    addRow('user', message);
-    input.value = '';
-    autosize();
+  async function runStreamRequest(url, bodyPayload, statusLabel) {
     setBusy(true);
-
     const { bubble, content } = addRow('assistant', '');
     content.classList.add('cursor');
     const started = performance.now();
-    let answer = '', reasoning = '', reasonEl = null, usage = null;
+    let answer = '', reasoning = '', reasonEl = null, usage = null, citations = [], hadError = false, interrupted = false, interruptKind = '';
+    let turnConvId = bodyPayload.conversation_id || conversationId;
+    if (bodyPayload.message) lastUserQuestion = bodyPayload.message;
+    const turnQuestion = bodyPayload.message || lastUserQuestion;
 
     currentAbort = new AbortController();
-    setStatus('正在回复…');
+    setStatus(statusLabel || '正在回复…');
     try {
-      const body = { user_id: userId, message };
-      if (conversationId) body.conversation_id = conversationId;
-      const res = await fetch('/api/chat', {
+      const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        body: JSON.stringify(bodyPayload),
         signal: currentAbort.signal,
       });
 
@@ -233,9 +887,10 @@
         return;
       }
       const cid = Number(res.headers.get('X-Conversation-Id') || 0);
+      if (cid) turnConvId = cid;
       if (cid && cid !== conversationId) { conversationId = cid; localStorage.setItem('eihelp.conversation_id', String(cid)); showSubtitle(); }
 
-      // 手动解析 SSE:按空行分帧,每行 "data: ..."
+      // 手动解析 SSE:按空行分帧,每行 "data: ..." (/api/chat 与 /api/actions/resume 共用)
       const reader = res.body.getReader();
       const decoder = new TextDecoder('utf-8');
       let buf = '';
@@ -247,34 +902,71 @@
           let chunk;
           try { chunk = JSON.parse(data); } catch (_) { continue; }
 
-          // 扩展帧:工具执行状态(不入库,只给页面画徽章)
+          if (chunk.interrupt) {
+            interrupted = true;
+            const intr = chunk.interrupt;
+            interruptKind = intr.kind || '';
+            if (intr.conversation_id) {
+              turnConvId = intr.conversation_id;
+              if (intr.conversation_id !== conversationId) {
+                conversationId = intr.conversation_id;
+                localStorage.setItem('eihelp.conversation_id', String(conversationId));
+                showSubtitle();
+              }
+            }
+            if (intr.kind === 'select_order') {
+              content.textContent = '请先点选您要办理退款/售后的订单：';
+              mountOrderPicker(bubble, intr, true);
+            } else if (intr.kind === 'confirm_ticket') {
+              content.textContent = '请确认以下工单信息，确认无误后点击「确认提交」：';
+              mountTicketConfirmCard(bubble, intr);
+            }
+            scrollToEnd();
+            continue;
+          }
           if (chunk.tool_status) {
             const st = chunk.tool_status;
+            const safeStatus = ['running', 'ok', 'error', 'skipped'].includes(st.status) ? st.status : 'error';
             const chip = toolChip(bubble, content, st.tool_call_id, st.name);
-            chip.className = 'tool ' + st.status;
+            chip.className = 'tool ' + safeStatus;
             const stEl = chip.querySelector('.st');
-            if (st.status === 'running') stEl.textContent = '执行中';
-            else if (st.status === 'ok') stEl.textContent = '✓ ' + (st.elapsed_ms || 0) + 'ms';
-            else if (st.status === 'skipped') stEl.textContent = '已跳过';
+            if (safeStatus === 'running') stEl.textContent = '执行中';
+            else if (safeStatus === 'ok') stEl.textContent = '✓ ' + (st.elapsed_ms || 0) + 'ms';
+            else if (safeStatus === 'skipped') stEl.textContent = '已跳过';
             else stEl.textContent = '✗ 失败' + (st.message ? ':' + st.message.slice(0, 60) : '');
             chip.title = st.message || '';
             scrollToEnd();
             continue;
           }
+          if (chunk.citations && Array.isArray(chunk.citations)) {
+            citations = chunk.citations;
+            mountCitations(bubble, citations);
+            if (answer) renderLite(content, sanitize(answer), citations);
+            scrollToEnd();
+            continue;
+          }
+          if (chunk.actions && Array.isArray(chunk.actions)) {
+            mountActions(bubble, chunk.actions, turnConvId);
+            scrollToEnd();
+            continue;
+          }
           if (chunk.error) {
+            hadError = true;
             bubble.classList.add('error');
             answer = chunk.error.message || '出错了';
-            renderLite(content, answer);
+            renderLite(content, answer, citations);
             return;
           }
-          if (chunk.conversation_id && !conversationId) {
-            conversationId = chunk.conversation_id;
-            localStorage.setItem('eihelp.conversation_id', String(conversationId));
-            showSubtitle();
+          if (chunk.conversation_id) {
+            turnConvId = chunk.conversation_id;
+            if (!conversationId) {
+              conversationId = chunk.conversation_id;
+              localStorage.setItem('eihelp.conversation_id', String(conversationId));
+              showSubtitle();
+            }
           }
           for (const c of chunk.choices || []) {
             const d = c.delta || {};
-            // 标准帧:模型定下的工具调用 → 先画一个"等待"徽章,状态帧来了再更新
             for (const tc of d.tool_calls || []) {
               const chip = toolChip(bubble, content, tc.id, tc.function && tc.function.name);
               if (!chip.classList.contains('running') && !chip.classList.contains('ok')) chip.className = 'tool running';
@@ -293,7 +985,7 @@
             }
             if (d.content) {
               answer += d.content;
-              renderLite(content, sanitize(answer));
+              renderLite(content, sanitize(answer), citations);
             }
           }
           if (chunk.usage) usage = chunk.usage;
@@ -315,12 +1007,14 @@
 
       content.classList.remove('cursor');
       if (reasonEl) reasonEl.querySelector('summary').textContent = '思考过程(' + reasoning.length + ' 字)';
-      if (!answer) { bubble.classList.add('error'); content.textContent = '没有收到回复内容'; }
       const secs = ((performance.now() - started) / 1000).toFixed(1);
-      const meta = document.createElement('span');
-      meta.className = 'meta';
-      meta.textContent = secs + 's' + (usage ? ' · prompt ' + usage.prompt_tokens + ' + completion ' + usage.completion_tokens + ' tokens' : '');
-      bubble.appendChild(meta);
+      if (interrupted) {
+        setStatus((interruptKind === 'confirm_ticket' ? '等待确认工单 · ' : '等待选择订单 · ') + secs + 's');
+        return;
+      }
+      if (!answer) { hadError = true; bubble.classList.add('error'); content.textContent = '没有收到回复内容'; }
+      else if (citations.length > 0) { renderLite(content, sanitize(answer), citations); }
+      mountFooter(bubble, secs, usage, hadError, turnConvId, turnQuestion);
       turns += 1;
       setStatus('第 ' + turns + ' 轮完成 · ' + secs + 's');
     } catch (err) {
@@ -330,7 +1024,137 @@
     } finally {
       setBusy(false);
       scrollToEnd();
+      loadSidebar();
+      setTimeout(loadSidebar, 3500);
     }
+  }
+
+  let sidebarItems = [];
+  function renderSidebar() {
+    if (!convListEl) return;
+    convCountEl.textContent = sidebarItems.length ? (sidebarItems.length + ' 条') : '';
+    if (!sidebarItems.length) {
+      convListEl.innerHTML = '<div class="sb-empty">暂无历史会话</div>';
+      return;
+    }
+    convListEl.innerHTML = '';
+    for (const item of sidebarItems) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'conv-item' + (item.id === conversationId ? ' active' : '');
+      btn.dataset.convId = String(item.id);
+
+      const top = document.createElement('div');
+      top.className = 'ci-top';
+      const idSpan = document.createElement('span');
+      idSpan.className = 'ci-id';
+      idSpan.textContent = '会话 #' + item.id;
+      top.appendChild(idSpan);
+      if (item.has_summary) {
+        const badge = document.createElement('span');
+        badge.className = 'ci-sum';
+        badge.textContent = '已摘要';
+        top.appendChild(badge);
+      }
+
+      const prev = document.createElement('div');
+      prev.className = 'ci-preview';
+      prev.textContent = item.preview || '（空白会话）';
+      prev.title = item.preview || '';
+
+      btn.appendChild(top);
+      btn.appendChild(prev);
+      btn.addEventListener('click', () => {
+        if (busy || item.id === conversationId) return;
+        openConversation(item.id);
+      });
+      convListEl.appendChild(btn);
+    }
+  }
+
+  async function loadSidebar() {
+    try {
+      const res = await fetch('/api/conversations?user_id=' + encodeURIComponent(userId));
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && Array.isArray(data.items)) {
+        sidebarItems = data.items;
+        renderSidebar();
+      }
+    } catch (_) {
+      // 侧栏加载失败静默降级，不影响聊天主流程
+    }
+  }
+
+  async function openConversation(id) {
+    if (!id || busy) return;
+    closeTicketModal();
+    setStatus('加载会话 #' + id + ' 历史…');
+    try {
+      const res = await fetch('/api/conversations/' + encodeURIComponent(id) + '/messages');
+      if (res.status === 404) {
+        if (id === conversationId) {
+          conversationId = 0;
+          localStorage.removeItem('eihelp.conversation_id');
+          showSubtitle();
+        }
+        setStatus('');
+        return;
+      }
+      if (!res.ok) { setStatus(''); return; }
+      const data = await res.json();
+      const items = (data && Array.isArray(data.items)) ? data.items : [];
+      conversationId = id;
+      localStorage.setItem('eihelp.conversation_id', String(id));
+      showSubtitle();
+      renderSidebar();
+
+      thread.innerHTML = '';
+      let userTurns = 0;
+      if (!items.length) {
+        thread.innerHTML = '<div class="hint">会话 #' + id + ' 暂无历史消息，直接输入继续对话。</div>';
+      } else {
+        for (const m of items) {
+          const role = m.role === 'user' ? 'user' : 'assistant';
+          if (role === 'user') userTurns += 1;
+          const { content } = addRow(role, '');
+          if (role === 'assistant') renderLite(content, sanitize(m.content || ''), []);
+          else content.textContent = m.content || '';
+        }
+      }
+      turns = userTurns;
+      setStatus('已回载会话 #' + id + '（' + items.length + ' 条历史）');
+      scrollToEnd();
+    } catch (_) {
+      setStatus('');
+    }
+  }
+
+  async function send(text) {
+    const message = text.trim();
+    if (!message || busy) return;
+    addRow('user', message);
+    input.value = '';
+    autosize();
+    const body = { user_id: userId, message };
+    if (conversationId) body.conversation_id = conversationId;
+    await runStreamRequest('/api/chat', body, '正在回复…');
+  }
+
+  async function resumeOrder(order, convId, interruptId) {
+    if (busy || !convId || !order || !order.order_id) return;
+    addRow('user', '已选择订单 #' + order.order_id + (order.product ? '（' + order.product + '）' : ''));
+    const body = { user_id: userId, conversation_id: convId, order_id: order.order_id };
+    if (interruptId) body.interrupt_id = interruptId;
+    await runStreamRequest('/api/actions/resume', body, '正在查询订单与退换货政策…');
+  }
+
+  async function resumeTicketConfirm(confirmed, convId, interruptId) {
+    if (busy || !convId) return;
+    addRow('user', confirmed ? '确认提交工单' : '取消提交工单');
+    const body = { user_id: userId, conversation_id: convId, confirmed: Boolean(confirmed) };
+    if (interruptId) body.interrupt_id = interruptId;
+    await runStreamRequest('/api/actions/resume', body, confirmed ? '正在创建工单…' : '正在取消工单…');
   }
 
   form.addEventListener('submit', e => { e.preventDefault(); send(input.value); });
@@ -339,15 +1163,22 @@
   });
   input.addEventListener('input', autosize);
   document.getElementById('newSession').addEventListener('click', () => {
+    closeTicketModal();
     if (busy && currentAbort) currentAbort.abort();
     conversationId = 0;
+    turns = 0;
     localStorage.removeItem('eihelp.conversation_id');
-    thread.innerHTML = '<div class="hint">已新建会话。输入问题开始对话。</div>';
+    thread.innerHTML = '<div class="hint">已开启新对话，旧会话保留在左侧栏可随时切回。</div>';
     showSubtitle();
+    renderSidebar();
     setBusy(false);
     setStatus('');
   });
   showSubtitle();
+  loadSidebar();
+  if (conversationId > 0) {
+    openConversation(conversationId);
+  }
 })();
 </script>
 </body>

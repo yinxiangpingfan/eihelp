@@ -12,6 +12,7 @@ import (
 	"github.com/cloudwego/eino/schema"
 	"gorm.io/gorm"
 
+	"github.com/yinxiangpingfan/eihelp/internal/graph"
 	"github.com/yinxiangpingfan/eihelp/internal/prompt"
 	"github.com/yinxiangpingfan/eihelp/internal/store"
 	"github.com/yinxiangpingfan/eihelp/internal/store/storetest"
@@ -54,7 +55,7 @@ type fixture struct {
 	reg  *tools.Registry
 }
 
-func newFixture(t *testing.T, toolErr error, budget int) *fixture {
+func newFixtureWithCap(t *testing.T, toolErr error, budget, maxCalls int) *fixture {
 	t.Helper()
 	db := storetest.NewDB(t)
 	tpl, err := prompt.Load()
@@ -68,12 +69,17 @@ func newFixture(t *testing.T, toolErr error, budget int) *fixture {
 		Templates: tpl,
 		Repo:      store.NewRepo(db),
 		Tools:     reg,
-		Executor:  tools.NewExecutor(reg, time.Second, 3, 3),
+		Executor:  tools.NewExecutor(reg, time.Second, 3, maxCalls),
 	}, Options{ShopName: "喵喵优选", AgentName: "小喵", TokenBudget: budget})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return &fixture{svc: svc, fm: fm, repo: store.NewRepo(db), db: db, reg: reg}
+}
+
+func newFixture(t *testing.T, toolErr error, budget int) *fixture {
+	t.Helper()
+	return newFixtureWithCap(t, toolErr, budget, 3)
 }
 
 func collect(t *testing.T, events <-chan Event) []Event {
@@ -183,8 +189,9 @@ func TestStream_ToolCallRoundTrip(t *testing.T) {
 	if len(calls) != 2 {
 		t.Fatalf("calls = %d", len(calls))
 	}
-	if len(calls[1].BoundTools) != 0 {
-		t.Errorf("round 2 must NOT bind tools (单轮边界): %+v", calls[1])
+	// ch05 升级为多步 ReAct: 在未达 MAX_AGENT_STEPS 前,每步 main_agent 均绑定工具以便按需续查。
+	if len(calls[1].BoundTools) != 1 {
+		t.Errorf("round 2 in ReAct should stay bound to tools: %+v", calls[1])
 	}
 	in2 := calls[1].Input
 	n := len(in2)
@@ -216,8 +223,7 @@ func TestStream_ToolFailureIsFedBackAndAnswerStillStreams(t *testing.T) {
 }
 
 func TestStream_CallBeyondCapIsSkipped(t *testing.T) {
-	f := newFixture(t, nil, 2000)
-	f.svc.exec = tools.NewExecutor(f.reg, time.Second, 3, 1) // 单轮上限 1
+	f := newFixtureWithCap(t, nil, 2000, 1) // 单步上限 1
 	var script []fakemodel.Chunk
 	script = append(script,
 		fakemodel.Chunk{ToolCalls: []schema.ToolCall{{Index: ptr(0), ID: "c1", Type: "function", Function: schema.FunctionCall{Name: "query_logistics", Arguments: `{"order_id":"1001"}`}}}},
@@ -347,13 +353,13 @@ func TestStream_EmptyMessageIsRejected(t *testing.T) {
 
 func TestSanitizeContent_StripsLeakedToolMarkup(t *testing.T) {
 	raw := "您好。<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"query_faq\">\n<｜｜DSML｜｜ parameter name=\"keyword\" string=\"true\">退款</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls> 以上。"
-	if got := sanitizeContent(raw); got != "您好。 以上。" {
+	if got := graph.SanitizeContent(raw); got != "您好。 以上。" {
 		t.Errorf("got %q", got)
 	}
-	if got := sanitizeContent("<｜DSML｜ calls><｜DSML｜ invoke name=\"x\">y</｜DSML｜ invoke>"); got != "" {
+	if got := graph.SanitizeContent("<｜DSML｜ calls><｜DSML｜ invoke name=\"x\">y</｜DSML｜ invoke>"); got != "" {
 		t.Errorf("unterminated markup must be stripped too: %q", got)
 	}
-	if got := sanitizeContent("正常回答 **没问题**"); got != "正常回答 **没问题**" {
+	if got := graph.SanitizeContent("正常回答 **没问题**"); got != "正常回答 **没问题**" {
 		t.Errorf("plain text must be untouched: %q", got)
 	}
 }
@@ -369,3 +375,61 @@ func TestToolCallsJSONRoundTrip(t *testing.T) {
 		t.Fatalf("round trip: %s %v", b, err)
 	}
 }
+
+func TestStream_QueryFAQEmitsCitationsEvent(t *testing.T) {
+	db := storetest.NewDB(t)
+	tpl, err := prompt.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fm := fakemodel.New()
+	reg := tools.NewRegistry()
+	if err := tools.RegisterBusiness(reg, &tools.Deps{
+		Repo: store.NewRepo(db),
+		QueryFAQ: func(ctx context.Context, question, category string) (tools.FAQOutput, error) {
+			suff := true
+			return tools.FAQOutput{
+				Found:      true,
+				Sufficient: &suff,
+				Evidence:   "[1] 运费与包邮: 满99元包邮",
+				Citations: []tools.Citation{
+					{N: 1, ID: 42, SectionPath: "开票与配送 / 运费与包邮", Question: "运费与包邮", Answer: "满99元包邮", ContentType: "policy"},
+				},
+			}, nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	svc, err := New(Deps{
+		Model:     fm,
+		Templates: tpl,
+		Repo:      store.NewRepo(db),
+		Tools:     reg,
+		Executor:  tools.NewExecutor(reg, time.Second, 3, 3),
+	}, Options{ShopName: "喵喵优选", AgentName: "小喵"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fm.AddStreamScript(
+		fakemodel.Chunk{ToolCalls: []schema.ToolCall{{Index: ptr(0), ID: "faq_1", Type: "function", Function: schema.FunctionCall{Name: "query_faq", Arguments: `{"question":"包邮门槛"}`}}}},
+		usageChunk(10, 5),
+	)
+	fm.AddStreamScript(fakemodel.Chunk{Content: "满99元包邮[1]"}, usageChunk(20, 8))
+
+	_, events, err := svc.Stream(context.Background(), "u-1", 0, "包邮门槛是多少")
+	if err != nil {
+		t.Fatal(err)
+	}
+	evs := collect(t, events)
+	var gotCits []tools.Citation
+	for _, ev := range evs {
+		if ev.Kind == EventCitations {
+			gotCits = ev.Citations
+		}
+	}
+	if len(gotCits) != 1 || gotCits[0].ID != 42 || gotCits[0].SectionPath != "开票与配送 / 运费与包邮" {
+		t.Fatalf("citations event mismatch: %+v", gotCits)
+	}
+}
+
+func ptr[T any](v T) *T { return &v }

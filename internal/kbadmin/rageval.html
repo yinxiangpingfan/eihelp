@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RAG 评估与编造台账 · EiHelp</title>
+  <link rel="stylesheet" href="/rageval.css">
+  <script defer src="/rageval.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="frame navrow">
+      <div class="brand"><strong>EiHelp</strong><span>本机运营后台</span></div>
+      <nav class="topnav">
+        <a href="/">知识库审核</a>
+        <a href="/rag-eval" class="active">RAG 评估</a>
+      </nav>
+    </div>
+  </header>
+  <main class="frame">
+    <section class="panel">
+      <div class="panel-head">
+        <h1>RAG 四策略评估报告</h1>
+        <span id="report-meta" class="muted">加载中…</span>
+      </div>
+      <div id="report-empty" class="empty" hidden></div>
+      <div id="report-body" hidden>
+        <div id="kpi-row" class="kpis"></div>
+        <h2>1. 检索段对比（Recall@5 / MRR）</h2>
+        <div class="table-wrap"><table id="tbl-retrieval"></table></div>
+        <h2>2. 证据要点覆盖度</h2>
+        <div class="table-wrap"><table id="tbl-evcov"></table></div>
+        <div id="gen-section" hidden>
+          <h2>3. 生成段答案覆盖度</h2>
+          <div class="table-wrap"><table id="tbl-anscov"></table></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h1>忠实度编造个案台账（faith_cases）</h1>
+        <div id="case-tabs" class="tabs">
+          <button type="button" data-status="" class="active">全部</button>
+          <button type="button" data-status="未解决">未解决</button>
+          <button type="button" data-status="已解决">已解决</button>
+          <button type="button" data-status="无需解决">无需解决</button>
+        </div>
+      </div>
+      <div id="cases-msg" class="muted"></div>
+      <div id="cases-list" class="cases"></div>
+      <div id="pager" class="pager" hidden>
+        <button type="button" id="prev-page">上一页</button>
+        <span id="page-info" class="muted"></span>
+        <button type="button" id="next-page">下一页</button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

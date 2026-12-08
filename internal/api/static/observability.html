@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>EiHelp · 观测与成本</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --fg: #1f2328; --muted: #656d76; --line: #e5e7eb;
+    --brand: #2563eb; --ok: #15803d; --ok-bg: #edf7ed;
+    --warn: #b45309; --warn-bg: #fef3c7;
+    --err: #c62828; --err-bg: #fdecea;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  header {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 14px 24px; background: var(--panel); border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; z-index: 10;
+  }
+  header h1 { margin: 0; font-size: 18px; }
+  header .sub { font-size: 12px; color: var(--muted); }
+  nav { display: flex; gap: 8px; }
+  .nav-link {
+    padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: #fff;
+    color: var(--fg); text-decoration: none; font-size: 13px;
+  }
+  .nav-link.active { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .wrap { max-width: 1100px; margin: 20px auto 64px; padding: 0 20px; display: flex; flex-direction: column; gap: 18px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .panel-head h2 { margin: 0; font-size: 16px; }
+  .badge { font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); background: #f8fafc; }
+  .badge.ok { background: var(--ok-bg); color: var(--ok); border-color: #bbf7d0; }
+  .badge.warn { background: var(--warn-bg); color: var(--warn); border-color: #fde68a; }
+  .badge.err { background: var(--err-bg); color: var(--err); border-color: #f5c6c0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .bar-wrap { width: 140px; height: 8px; background: #eef1f5; border-radius: 999px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 6px; }
+  .bar-fill { height: 100%; background: var(--brand); border-radius: 999px; }
+  .top-tag { margin-left: 6px; font-size: 11px; padding: 1px 6px; border-radius: 999px; background: var(--err-bg); color: var(--err); }
+  .delta-up { color: var(--ok); font-weight: 600; }
+  .delta-down { color: var(--err); font-weight: 700; }
+  .delta-flat { color: var(--muted); }
+  .hint { color: var(--muted); font-size: 13px; padding: 16px 0; }
+  .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .kpi { background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .kpi .lbl { font-size: 12px; color: var(--muted); }
+  .kpi .val { font-size: 20px; font-weight: 700; margin-top: 4px; }
+  .chart-box { width: 100%; overflow-x: auto; margin-bottom: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>观测与成本看板</h1>
+    <div class="sub">Langfuse 链路追踪 · 按意图 token 花销 · 置信度阈值校准 · 评估趋势</div>
+  </div>
+  <nav>
+    <a class="nav-link" href="/">智能客服</a>
+    <a class="nav-link" href="/review">待审队列</a>
+    <a class="nav-link active" href="/observability">观测与成本</a>
+  </nav>
+</header>
+
+<div class="wrap">
+  <section class="panel" id="langfusePanel">
+    <div class="panel-head">
+      <h2>Langfuse 全链路追踪</h2>
+      <span class="badge" id="lfStatus">检测中…</span>
+    </div>
+    <div id="lfBody" class="hint">加载中…</div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>按意图 Token 花销（Cost Control）</h2>
+      <span class="badge" id="costMeta">数据源：Langfuse Metrics API</span>
+    </div>
+    <div id="costBody" class="hint">加载中…</div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>证据置信度阈值校准</h2>
+      <span class="badge" id="calibMeta">eval_ch04.jsonl · Youden J</span>
+    </div>
+    <div id="calibBody" class="hint">加载中…</div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>自动化评估趋势（eval_runs 表）</h2>
+      <span class="badge" id="trendStatus">最近 10 轮</span>
+    </div>
+    <div id="trendBody" class="hint">加载中…</div>
+  </section>
+</div>
+
+<script>
+(() => {
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function fmtDelta(d) {
+    if (d === undefined || d === null) return '';
+    if (d > 0.005) return ` <span class="delta-up">↑+${d.toFixed(3)}</span>`;
+    if (d < -0.005) return ` <span class="delta-down">⚠↓${d.toFixed(3)}</span>`;
+    return ` <span class="delta-flat">→</span>`;
+  }
+
+  function renderTrendSVG(runsDesc) {
+    const runs = [...runsDesc].reverse();
+    if (runs.length < 2) return '';
+    const W = 760, H = 170, padL = 44, padR = 24, padT = 18, padB = 28;
+    const series = [
+      { key: 'recall_at_5', label: 'Recall@5', color: '#2563eb' },
+      { key: 'mrr', label: 'MRR', color: '#7c3aed' },
+      { key: 'faithfulness', label: 'Faithfulness', color: '#15803d' },
+      { key: 'refusal_rate', label: 'Refusal', color: '#d97706' },
+    ];
+    const xOf = (i) => padL + (i / Math.max(runs.length - 1, 1)) * (W - padL - padR);
+    const yOf = (v) => padT + (1 - Math.max(0, Math.min(1, v))) * (H - padT - padB);
+    let grid = '';
+    for (const g of [0.2, 0.5, 0.8, 1.0]) {
+      const y = yOf(g).toFixed(1);
+      grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e5e7eb" stroke-dasharray="3,3"/>`;
+      grid += `<text x="${padL - 6}" y="${Number(y) + 4}" text-anchor="end" font-size="10" fill="#656d76">${g.toFixed(1)}</text>`;
+    }
+    let lines = '';
+    for (const s of series) {
+      const pts = runs.map((r, i) => [xOf(i), yOf(Number((r.metrics || {})[s.key] || 0))]);
+      const d = pts.map((p, i) => (i === 0 ? 'M' : 'L') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+      lines += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.2"/>`;
+      for (const p of pts) {
+        lines += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="${s.color}"/>`;
+      }
+    }
+    const labels = runs.map((r, i) => `<text x="${xOf(i).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="10" fill="#656d76">#${r.id}</text>`).join('');
+    const legend = series.map((s) => `<span style="margin-right:14px;font-size:12px"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${s.color};margin-right:4px"></span>${s.label}</span>`).join('');
+    return `<div style="margin-bottom:6px">${legend}</div><div class="chart-box"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${grid}${lines}${labels}</svg></div>`;
+  }
+
+  async function load() {
+    try {
+      const res = await fetch('/api/observability/overview');
+      const data = await res.json();
+
+      // 1. Langfuse
+      const lf = data.langfuse || {};
+      const lfStatus = document.getElementById('lfStatus');
+      lfStatus.textContent = lf.enabled ? '已启用' : '未配置（no-op）';
+      lfStatus.className = 'badge ' + (lf.enabled ? 'ok' : 'warn');
+      document.getElementById('lfBody').innerHTML = lf.enabled
+        ? `当前已接入自部署 Langfuse：<a href="${esc(lf.url)}" target="_blank" rel="noopener">${esc(lf.url)}</a>（默认演示账号 <code>admin@eihelp.local</code> / <code>eihelp123</code>）。每条对话请求自动记录完整节点树、Prompt、工具调用、Token 与耗时。`
+        : '尚未配置 <code>LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY / LANGFUSE_BASE_URL</code>。运行 <code>make langfuse-up</code> 并在 <code>.env</code> 填入三变量后重启主服务即可启用。';
+
+      // 2. Cost by intent
+      const cost = data.cost_by_intent || {};
+      if (!cost.present) {
+        document.getElementById('costBody').innerHTML = `<div class="hint">${esc(cost.hint || cost.error || '暂无报告')}</div>`;
+      } else {
+        const rep = cost.data || {};
+        const rows = rep.rows || [];
+        const meta = rep.meta || {};
+        document.getElementById('costMeta').textContent = `近 ${meta.days || 7} 天 · 生成于 ${meta.generated_at || ''} · 数据源 ${meta.source || 'Langfuse'}`;
+        if (!rows.length) {
+          document.getElementById('costBody').innerHTML = '<div class="hint">窗口内暂无带 intent 标签的 trace，请先在聊天页发几轮不同意图的对话，再跑 <code>make cost-report</code>。</div>';
+        } else {
+          document.getElementById('costBody').innerHTML = `
+            <div class="kpi-row">
+              <div class="kpi"><div class="lbl">统计总请求</div><div class="val">${rep.total_requests || 0}</div></div>
+              <div class="kpi"><div class="lbl">统计总 Tokens</div><div class="val">${Number(rep.total_tokens || 0).toLocaleString()}</div></div>
+              <div class="kpi"><div class="lbl">最烧钱意图</div><div class="val">${esc(rows[0].intent)}（${((rows[0].share || 0) * 100).toFixed(1)}%）</div></div>
+            </div>
+            <table>
+              <thead><tr><th>意图</th><th class="num">请求数</th><th class="num">总 Tokens</th><th class="num">单均 Tokens</th><th>占比</th></tr></thead>
+              <tbody>
+                ${rows.map((r, i) => `
+                  <tr>
+                    <td><strong>${esc(r.intent)}</strong>${i === 0 ? '<span class="top-tag">最烧钱</span>' : ''}</td>
+                    <td class="num">${r.count}</td>
+                    <td class="num">${Number(r.tokens || 0).toLocaleString()}</td>
+                    <td class="num">${Number(r.avg_tokens || 0).toLocaleString()}</td>
+                    <td><span class="bar-wrap"><span class="bar-fill" style="width:${Math.min(100, (r.share || 0) * 100).toFixed(1)}%"></span></span>${((r.share || 0) * 100).toFixed(1)}%</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          `;
+        }
+      }
+
+      // 3. Confidence calibration
+      const cal = data.calibration || {};
+      const inUse = Number(cal.in_use || 0).toFixed(2);
+      if (!cal.present) {
+        document.getElementById('calibBody').innerHTML = `<div class="hint">当前生效阈值：<strong>${inUse}</strong>。${esc(cal.hint || cal.error || '')}</div>`;
+      } else {
+        const rep = cal.data || {};
+        const rec = rep.recommended || {};
+        const dist = rep.distribution || {};
+        const syncBadge = cal.in_sync
+          ? '<span class="badge ok">已与推荐值同步</span>'
+          : '<span class="badge warn">与推荐值不同，可按需回填 .env</span>';
+        const distRow = (name, d) => d ? `<tr><td>${name}</td><td class="num">${d.n}</td><td class="num">${d.min.toFixed(3)}</td><td class="num">${d.p25.toFixed(3)}</td><td class="num">${d.p50.toFixed(3)}</td><td class="num">${d.p75.toFixed(3)}</td><td class="num">${d.max.toFixed(3)}</td></tr>` : '';
+        document.getElementById('calibBody').innerHTML = `
+          <div class="kpi-row">
+            <div class="kpi"><div class="lbl">当前生效阈值</div><div class="val">${inUse}</div></div>
+            <div class="kpi"><div class="lbl">校准推荐阈值</div><div class="val">${Number(rec.threshold || 0).toFixed(2)}</div></div>
+            <div class="kpi"><div class="lbl">Youden J</div><div class="val">${Number(rec.youden_j || 0).toFixed(3)}</div></div>
+            <div class="kpi"><div class="lbl">可答通过 / 应拒放行</div><div class="val">${((rec.pass_rate || 0) * 100).toFixed(1)}% / ${((rec.leak_rate || 0) * 100).toFixed(1)}%</div></div>
+          </div>
+          <div style="margin-bottom:10px">${syncBadge}</div>
+          <table>
+            <thead><tr><th>分组</th><th class="num">题数</th><th class="num">Min</th><th class="num">P25</th><th class="num">中位</th><th class="num">P75</th><th class="num">Max</th></tr></thead>
+            <tbody>${distRow('可答 (A/B/C/E)', dist.answerable)}${distRow('应拒 (D_absent)', dist.absent)}</tbody>
+          </table>
+        `;
+      }
+
+      // 4. Eval trend
+      const tr = data.eval_trend || {};
+      const runs = tr.runs || [];
+      const stEl = document.getElementById('trendStatus');
+      if (!runs.length) {
+        stEl.textContent = '暂无评估轮次';
+        document.getElementById('trendBody').innerHTML = '<div class="hint">尚未落盘评估轮次，请运行 <code>make eval-flywheel</code>。</div>';
+      } else {
+        const drops = tr.latest_drops || [];
+        if (drops.length) {
+          stEl.textContent = '⚠ 指标下滑：' + drops.join(', ');
+          stEl.className = 'badge err';
+        } else {
+          stEl.textContent = '共 ' + runs.length + ' 轮 · 最新轮无下滑';
+          stEl.className = 'badge ok';
+        }
+        document.getElementById('trendBody').innerHTML = renderTrendSVG(runs) + `
+          <table>
+            <thead><tr><th>轮次</th><th>时间</th><th>触发</th><th class="num">题数</th><th class="num">Recall@5</th><th class="num">MRR</th><th class="num">Faithfulness</th><th class="num">Refusal</th></tr></thead>
+            <tbody>
+              ${runs.map((r) => {
+                const m = r.metrics || {};
+                const d = r.deltas || {};
+                const cell = (k) => m[k] === undefined ? '—' : (Number(m[k]).toFixed(3) + fmtDelta(d[k]));
+                const tm = r.created_at ? new Date(r.created_at).toLocaleString('zh-CN', { hour12: false }) : '';
+                return `<tr>
+                  <td>#${r.id}</td><td>${esc(tm)}</td><td>${esc(r.triggered_by)}</td><td class="num">${r.dataset_size}</td>
+                  <td class="num">${cell('recall_at_5')}</td>
+                  <td class="num">${cell('mrr')}</td>
+                  <td class="num">${cell('faithfulness')}</td>
+                  <td class="num">${cell('refusal_rate')}</td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        `;
+      }
+    } catch (err) {
+      document.getElementById('costBody').innerHTML = '<div class="hint">加载总览失败：' + esc(err.message) + '</div>';
+    }
+  }
+  load();
+})();
+</script>
+</body>
+</html>

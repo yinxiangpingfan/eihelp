@@ -82,13 +82,17 @@ func (e *Executor) runOne(ctx context.Context, call schema.ToolCall) Result {
 		return res
 	}
 
+	timeout := e.timeout
+	if policy.Timeout > 0 {
+		timeout = policy.Timeout
+	}
 	for attempt := 0; ; attempt++ {
 		res.Attempts = attempt + 1
 		if ctx.Err() != nil {
 			res.Err = "调用已取消"
 			return res
 		}
-		runCtx, cancel := context.WithTimeout(ctx, e.timeout)
+		runCtx, cancel := context.WithTimeout(ctx, timeout)
 		out, err := t.InvokableRun(runCtx, call.Function.Arguments)
 		cancel()
 		if err == nil {
@@ -96,7 +100,7 @@ func (e *Executor) runOne(ctx context.Context, call schema.ToolCall) Result {
 			return res
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
-			err = fmt.Errorf("执行超时(>%s): %w", e.timeout, context.DeadlineExceeded)
+			err = fmt.Errorf("执行超时(>%s): %w", timeout, context.DeadlineExceeded)
 		}
 		if ctx.Err() != nil {
 			res.Err = "调用已取消"

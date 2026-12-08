@@ -27,8 +27,8 @@ func OpenMySQL(ctx context.Context, dsn string) (*gorm.DB, error) {
 	return db, nil
 }
 
-// AllModels 是四张表的模型,AutoMigrate 和测试清表都用它。
-var AllModels = []any{&Conversation{}, &Message{}, &FAQ{}, &Ticket{}}
+// AllModels 是需要 AutoMigrate 的模型列表。
+var AllModels = []any{&Conversation{}, &ConversationSummary{}, &Message{}, &FAQ{}, &Ticket{}, &LowConfidenceQuestion{}, &FaithCase{}, &GraphCheckpoint{}, &ToolAuditLog{}, &ReviewQueueItem{}, &EvalRun{}, &KnowledgeChunk{}, &QAExtraction{}}
 
 // AutoMigrate 只给单测的 sqlite 内存库用;MySQL 的表结构以 sql/ch02-ddl.sql 为准。
 func AutoMigrate(db *gorm.DB) error {

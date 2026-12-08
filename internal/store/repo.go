@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode"
@@ -52,7 +53,15 @@ func (r *Repo) SetConversationStatus(ctx context.Context, id int64, status strin
 // ---- messages ----
 
 func (r *Repo) AppendMessage(ctx context.Context, m *Message) error {
-	return r.db.WithContext(ctx).Create(m).Error
+	if err := r.db.WithContext(ctx).Create(m).Error; err != nil {
+		return err
+	}
+	if m.ConversationID > 0 {
+		_ = r.db.WithContext(ctx).Model(&Conversation{}).
+			Where("id = ?", m.ConversationID).
+			Update("updated_at", time.Now()).Error
+	}
+	return nil
 }
 
 // AppendMessages 在一个事务里按顺序写入多条消息。
@@ -230,4 +239,68 @@ func (r *Repo) CountTicketsSince(ctx context.Context, since time.Time) (int64, e
 	var n int64
 	err := r.db.WithContext(ctx).Model(&Ticket{}).Where("created_at >= ?", since).Count(&n).Error
 	return n, err
+}
+
+// CreateTicketAtomic 在单个事务内生成当日唯一工单号(按当日最大流水号 +1,避免删单/并发冲突)、
+// 写入 tickets 表并将 conversations.status 更新为「已转人工」。
+func (r *Repo) CreateTicketAtomic(ctx context.Context, convID int64, desc, ticketType, datePrefix string) (*Ticket, error) {
+	var created *Ticket
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		prefix := "TK" + datePrefix
+		var last Ticket
+		err := tx.Model(&Ticket{}).
+			Where("ticket_no LIKE ?", prefix+"%").
+			Order("ticket_no DESC").
+			Limit(1).
+			First(&last).Error
+		seq := 1
+		if err == nil && len(last.TicketNo) > len(prefix) {
+			suffix := last.TicketNo[len(prefix):]
+			var parsed int
+			for _, ch := range suffix {
+				if ch < '0' || ch > '9' {
+					parsed = 0
+					break
+				}
+				parsed = parsed*10 + int(ch-'0')
+			}
+			if parsed > 0 {
+				seq = parsed + 1
+			}
+		} else if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+
+		// 若遇并发主键冲突最多顺序递增重试 5 次
+		for attempt := 0; attempt < 5; attempt++ {
+			t := &Ticket{
+				TicketNo:       fmt.Sprintf("%s%03d", prefix, seq+attempt),
+				ConversationID: convID,
+				Description:    desc,
+				TicketType:     ticketType,
+				Status:         TicketStatusPending,
+			}
+			if err := tx.Create(t).Error; err != nil {
+				if attempt < 4 && isDuplicateKeyErr(err) {
+					continue
+				}
+				return err
+			}
+			if err := tx.Model(&Conversation{}).Where("id = ?", convID).Update("status", ConversationStatusHandedOff).Error; err != nil {
+				return err
+			}
+			created = t
+			return nil
+		}
+		return errors.New("生成唯一工单号重试耗尽")
+	})
+	return created, err
+}
+
+func isDuplicateKeyErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "duplicate") || strings.Contains(msg, "unique constraint")
 }
