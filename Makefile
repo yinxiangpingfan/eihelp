@@ -1,4 +1,13 @@
-.PHONY: run build build-mcp mcp-logistics mcp-aftersales test vet eval accept smoke db-up db-init db-down db-logs test-mysql kb-up kb-schema kb-schema-ch04 schema-ch05 schema-ch06 schema-ch07 schema-ch08 schema-ch09 langfuse-up langfuse-down cost-report calibrate-confidence flywheel eval-flywheel kb-embed-smoke kb-rerank-smoke kb-milvus-smoke kb-init kb-import kb-rebuild kb-resume kb-mine kb-review kb-accept ch04-accept ch05-accept ch06-accept ch07-accept ch08-accept ch09-accept eval-rag
+.PHONY: up down run build build-mcp mcp-logistics mcp-aftersales test vet eval accept smoke db-up db-init db-down db-logs test-mysql kb-up kb-schema kb-schema-ch04 schema-ch05 schema-ch06 schema-ch07 schema-ch08 schema-ch09 langfuse-up langfuse-down cost-report calibrate-confidence flywheel eval-flywheel kb-embed-smoke kb-rerank-smoke kb-milvus-smoke kb-init kb-import kb-rebuild kb-resume kb-mine kb-review kb-accept ch04-accept ch05-accept ch06-accept ch07-accept ch08-accept ch09-accept eval-rag
+
+# 一键启动主业务服务（MySQL + Milvus + 物流/售后 MCP + EiHelp 主服务；Ctrl+C 停止 Go 进程）
+up:
+	bash scripts/up.sh
+
+# 停止 MySQL + Milvus Docker 容器（Langfuse 由用户自行用 make langfuse-down 或 docker 管理）
+down:
+	$(KB_COMPOSE) down
+	$(COMPOSE) down
 
 # 启动服务(读 .env;需要 MySQL 已起并建表:make db-up && make db-init)
 run:
@@ -7,6 +16,7 @@ run:
 # 编译到 bin/
 build:
 	go build -o bin/eihelp ./cmd/eihelp
+	go build -o bin/kb ./cmd/kb
 	go build -o bin/mcp-logistics ./cmd/mcp-logistics
 	go build -o bin/mcp-aftersales ./cmd/mcp-aftersales
 

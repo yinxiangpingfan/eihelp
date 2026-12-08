@@ -1,8 +1,56 @@
-# EiHelp · 电商智能客服( Go + eino + gin)
+# EiHelp · 电商售后智能客服 Agent 系统
 
-面向 C 端买家的售后智能客服。ch01 实现 SSE 多轮对话与售后描述结构化提取；ch02 加入 MySQL 会话、工具调用和聊天页；ch03 将 `query_faq` 切换到 SiliconFlow BGE-M3 + Milvus 向量检索与本机审核；ch04 升级为 Milvus 原生 BM25 + 向量混合检索 + `bge-reranker-v2-m3` 精排 + 生成前两道证据闸 + 300 题评估体系；ch05 升级为 Eino `compose.Graph` 确定性编排骨架 + ReAct 多步主力 Agent 混合架构；ch06 升级为正式版 8 类意图分流 + 退款确定性子流程与订单选择器；ch07 升级为三层分层会话上下文管理 + 异步分段摘要 + 多会话侧栏；**ch08 将工具层升级为即插即用工具系统（统一注册中心 + `google/jsonschema-go` 统一参数校验 + 我侧权限门 + 六步 `never-raises` 统一执行引擎 + `tool_audit_logs` 旁路审计 + 官方 `modelcontextprotocol/go-sdk` 自建物流/售后双独立 Streamable HTTP MCP Server + `eino-ext/officialmcp` 现问现拿 Client + 九类意图新增「人工」+ 建工单 `StatefulInterrupt` 预览确认卡片）**。订单、物流、商品、售后查询仍是演示用 mock。
+基于 **Go + Eino + Gin + Milvus + MySQL + MCP + Langfuse** 构建的生产级电商售后智能客服系统，采用**确定性 Workflow + ReAct Agent 混合架构**，打通从知识混合检索、多轮分层记忆、外部工具治理到全链路可观测与数据飞轮的完整工程闭环。
 
-- [产品目标与范围](goal-and-requirements.md) · [架构](architecture.md) · [知识库模块契约](internal/kb/SPEC.md)
+> 订单、物流、商品、售后查询数据为确定性 mock，便于本地零外部业务依赖完整复现与评测。
+
+- [产品目标与范围](goal-and-requirements.md) · [系统架构](architecture.md) · [知识库模块契约](internal/kb/SPEC.md)
+
+## 核心特性与实测指标
+
+| 模块 | 核心实现 | 300 题评估实测 |
+| --- | --- | --- |
+| **混合检索 RAG** | Milvus `BAAI/bge-m3` 稠密向量 + 中文 BM25 稀疏召回 + RRF 融合 + `bge-reranker-v2-m3` 精排，带 `[n]` 引用溯源 | Recall@5 **98.5%** · MRR **89.7%** · 证据覆盖度 **99.7%** · 忠实度 **97.5%** |
+| **双闸幻觉治理** | 四信号加权置信度打分（零额外 LLM 调用，Youden J 阈值定标 `0.25`）+ `LLMSelfChecker` fail-closed 语义自评 | 单门控误放率 **3.3%** / 误拦率 **11.2%** · 双闸库外拒答率 **96.7%～100%** |
+| **混合编排与中断续跑** | Eino `compose.Graph` 九类意图 → 五出口硬路由 + ReAct 循环，结合 MySQL Checkpoint 与原生 `StatefulInterrupt` 实现选单/建工单预览确认 | 必经步骤硬调度，支持断点续跑与防重放 |
+| **分层上下文记忆** | 近期原文层 + 规则半压缩层 + 后台异步分段摘要，按 Token 预算整轮裁剪并固定静态 System Prompt 前缀保护 Prompt Caching | 异步摘要不阻塞主对话流 |
+| **插件化工具与 MCP** | 官方 Go MCP SDK 自建物流/售后双独立 Streamable HTTP MCP Server，配合 Schema 校验、读写权限隔离、防 IDOR 身份注入与旁路审计 | 支持工具热扩展与高风险写操作可控 |
+| **可观测与数据飞轮** | 自建 Langfuse v3 接入 Eino Callback 追踪图节点/检索/工具全链路与按意图 Token 成本；三入口缺口自动归并、审核回写向量库与定时回归告警 | 异常自动 Milvus + MySQL 双库回滚 |
+
+## 界面预览
+
+### 1. 智能客服聊天页（`http://127.0.0.1:8080/`）
+支持多会话侧栏、混合检索问答与可点击 `[n]` 引用溯源、本地 + MCP 工具调用状态徽章（`query_order` / `query_logistics`）、退款选单/工单确认卡片及 👍/👎 反馈回流：
+
+![智能客服聊天页](docs/screenshots/chat.png)
+
+### 2. 数据飞轮待审队列（`http://127.0.0.1:8080/review`）
+低置信度拦截、语义自检拦截与用户 👎 反馈三入口问题自动归并去重，右侧展示原始提问与 Top-3 召回快照，运营审核通过即同步写入 MySQL 与 Milvus：
+
+![飞轮待审队列](docs/screenshots/review.png)
+
+### 3. 可观测与评估看板（`http://127.0.0.1:8080/observability`）
+汇总 Langfuse 按意图 Token 花销、300 题四信号置信度阈值校准（Youden J = `0.854`）以及 `eval_runs` 多轮自动评估趋势与下滑告警：
+
+![可观测与评估看板](docs/screenshots/observability.png)
+
+### 4. 自建 Langfuse v3 全链路 Trace（`http://127.0.0.1:3000/`）
+基于 Eino Callback 完整记录 `resolve_reference` → `classify_intent` → `retrieve_knowledge`（含 `milvus_hybrid_rerank` 检索输入/命中片段/精排分）→ `confidence_check` → `main_agent` → `log` 全链路耗时与 Token：
+
+![Langfuse 全链路 Trace](docs/screenshots/langfuse-trace.png)
+
+## 一键启动
+
+```bash
+# 一键启动主业务服务（MySQL + Milvus + 物流/售后 MCP + EiHelp 主服务，Ctrl+C 优雅停止全部 Go 进程）
+make up
+
+# 可选：按需启动自建 Langfuse v3 控制台（http://127.0.0.1:3000，admin@eihelp.local / eihelp123）
+make langfuse-up
+
+# 可选：按需启动早期章节离线工具后台（http://127.0.0.1:8081/ 与 /rag-eval）
+make kb-review
+```
 
 ## 快速开始：ch08 演示（即插即用工具系统 + 双 MCP Server + 建工单预览确认流）
 
